@@ -13,12 +13,15 @@ padded to 30 s and 0.13 s to 10 s, too little for a second compiled copy of
 1.2 GB. A longer dictation goes in pieces cut at quiet moments, as Parakeet
 on the graphics card does (parakeet_gpu.py).
 
-Compiling takes one to two minutes the first time and about 13 s from
-OpenVINO's cache after that, so it runs on a thread of its own while the
-processor's encoder takes the dictations. Once it's done, the NPU's takes
-over and the processor's is let go; if the NPU fails or doesn't answer,
-the processor's is loaded again for the rest of the session.
+Compiling takes one to two minutes, so it is done once and the compiled
+copy saved: a later start loads that onto the NPU in about a second, where
+OpenVINO's own cache took 13 s to read and fold the model before it could
+look. Either way it runs on a thread of its own while the processor's
+encoder takes the dictations. Then the NPU's takes over and the
+processor's is let go; if the NPU fails or doesn't answer, the processor's
+is loaded again for the rest of the session.
 """
+import contextlib
 import os
 import threading
 import time
@@ -27,6 +30,7 @@ import numpy as np
 
 from . import npu_runtime
 from .audio_pieces import cut_points
+from .download_utils import remove_tree
 from .logger import setup_logger
 from .parakeet_engine import ParakeetModel
 
@@ -50,9 +54,12 @@ class NpuFailed(RuntimeError):
 
 class NpuEncoder:
     """Takes the place of onnx-asr's encoder session (its run()) with the
-    encoder compiled for the NPU, padding the features to its fixed length."""
+    encoder compiled for the NPU, padding the features to its fixed length.
+    *saved* is the mapped file it was loaded from: imported as shared memory,
+    the NPU may read it for as long as the encoder is in use."""
 
-    def __init__(self, compiled):
+    def __init__(self, compiled, saved=None):
+        self._saved = saved
         self._request = compiled.create_infer_request()
         self._outputs = (compiled.output("outputs"), compiled.output("encoded_lengths"))
 
@@ -71,18 +78,80 @@ class NpuEncoder:
         return [self._request.get_tensor(output).data.copy() for output in self._outputs]
 
 
-def compile_encoder(model_dir):
-    """The encoder in *model_dir* compiled for the NPU, from OpenVINO's cache
-    when it's there. Its constants are folded first: at a fixed length,
-    OpenVINO's own compile stops on this model with "m_element_type.is_static()"."""
+def load_encoder(model_dir):
+    """The encoder in *model_dir* on the NPU: the copy compiled at an earlier
+    start, or compiled now and saved for the next one. A saved copy the NPU
+    won't take (a firmware update, another computer's) is compiled again."""
     openvino, core = npu_runtime.load_openvino()
+    path = _compiled_path(model_dir)
+    if os.path.isfile(path):
+        try:
+            # Copy-on-write: import_model refuses a read-only buffer, and
+            # reading the 1.2 GB first would hold it in memory twice.
+            saved = np.memmap(path, dtype=np.uint8, mode="c")
+            encoder = NpuEncoder(core.import_model(openvino.Tensor(saved, shared_memory=True),
+                                                   "NPU"), saved)
+            logger.info("Parakeet's compiled copy loaded onto the NPU")
+            return encoder
+        except (RuntimeError, ValueError) as e:
+            logger.warning(f"The NPU wouldn't take Parakeet's compiled copy ({e}); compiling again")
+    compiled = _compile(openvino, core, model_dir)
+    _save(compiled, path)
+    return NpuEncoder(compiled)
+
+
+def _compiled_path(model_dir):
+    """Where the compiled copy of *model_dir*'s encoder is kept. Its name says
+    what it was compiled from: the length, the encoder (Parakeet Ultra's and
+    the original v3's differ in size), OpenVINO and the NPU's compiler."""
+    size = os.path.getsize(os.path.join(model_dir, ENCODER_FILE))
+    return os.path.join(npu_runtime.cache_folder(),
+                        f"parakeet-{PIECE_FRAMES}-{size}-openvino-{npu_runtime.OPENVINO_VERSION}"
+                        f"-npu-{npu_runtime.DRIVER_VERSION}.blob")
+
+
+def _compile(openvino, core, model_dir):
+    """The encoder compiled for the NPU. Its constants are folded first: at a
+    fixed length, OpenVINO's own compile stops on this model with
+    "m_element_type.is_static()"."""
+    started = time.monotonic()
     model = core.read_model(os.path.join(model_dir, ENCODER_FILE))
     model.reshape({"audio_signal": [1, FEATURES, PIECE_FRAMES], "length": [1]})
     manager = openvino.passes.Manager()
     manager.register_pass(openvino.passes.ConstantFolding())
     manager.run_passes(model)
-    return NpuEncoder(core.compile_model(model, "NPU", {
-        "CACHE_DIR": npu_runtime.cache_folder(), "PERFORMANCE_HINT": "LATENCY"}))
+    compiled = core.compile_model(model, "NPU", {"PERFORMANCE_HINT": "LATENCY"})
+    logger.info(f"Parakeet compiled for the NPU in {time.monotonic() - started:.0f} s")
+    return compiled
+
+
+def _save(compiled, path):
+    """Keep *compiled* at *path* for the next start, and nothing else in its
+    folder: an earlier pin's copy, OpenVINO's cache from before, a save cut
+    off part-way. One that can't be saved (a full disk) is compiled again
+    next time."""
+    folder = os.path.dirname(path)
+    partial = f"{path}.{os.getpid()}.part"
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(partial, "wb") as out:
+            out.write(compiled.export_model().getbuffer())
+        os.replace(partial, path)
+    except OSError as e:
+        logger.warning(f"Couldn't keep Parakeet's compiled copy for the NPU: {e}")
+        with contextlib.suppress(OSError):
+            os.remove(partial)
+        return
+    try:
+        for entry in os.scandir(folder):
+            if entry.path == path:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                remove_tree(entry.path)
+            else:
+                os.remove(entry.path)
+    except OSError as e:        # only space taken: the NPU is ready all the same
+        logger.warning(f"Couldn't remove an earlier compiled copy for the NPU: {e}")
 
 
 class ParakeetNpuModel:
@@ -120,18 +189,18 @@ class ParakeetNpuModel:
         return self._parakeet._model.asr
 
     def move_to_npu(self, on_ready=None, on_lost=None):
-        """Compile the encoder for the NPU on a thread of its own. *on_ready*
+        """Load the encoder onto the NPU on a thread of its own. *on_ready*
         is called when the NPU takes over, *on_lost* when it can't (the
         compile failed) or stops (a dictation failed on it): Parakeet is on
         the processor from then on. Both are called outside the lock."""
         self._on_ready, self._on_lost = on_ready, on_lost
-        threading.Thread(target=self._compile, name="parakeet-npu", daemon=True).start()
+        threading.Thread(target=self._move, name="parakeet-npu", daemon=True).start()
 
-    def _compile(self):
-        """Compile the encoder for the NPU, then put it in the processor's place."""
+    def _move(self):
+        """Load the encoder onto the NPU, then put it in the processor's place."""
         started = time.monotonic()
         try:
-            encoder = compile_encoder(self._dir)
+            encoder = load_encoder(self._dir)
         except (RuntimeError, OSError) as e:
             logger.warning(f"Parakeet can't run on the NPU: {e}; it stays on the processor")
             _call(self._on_lost)

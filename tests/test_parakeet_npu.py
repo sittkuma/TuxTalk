@@ -2,6 +2,8 @@
 the NPU's encoder is compiled, a long dictation goes to it in pieces, and a
 failure moves Parakeet back to the processor. onnx-asr and OpenVINO are
 stand-ins here; the encoder that comes back is what the tests watch."""
+import io
+import os
 import threading
 import types
 
@@ -50,9 +52,9 @@ class Parakeet:
 
 @pytest.fixture
 def npu(monkeypatch):
-    """The NPU's compiled encoder, as compile_encoder hands it over."""
+    """The NPU's encoder, as load_encoder hands it over."""
     encoder = Encoder("NPU")
-    monkeypatch.setattr(parakeet_npu, "compile_encoder", lambda model_dir: encoder)
+    monkeypatch.setattr(parakeet_npu, "load_encoder", lambda model_dir: encoder)
     return encoder
 
 
@@ -61,7 +63,7 @@ def _moved(model):
     told = {"ready": 0, "lost": 0}
     model._on_ready = lambda: told.__setitem__("ready", told["ready"] + 1)
     model._on_lost = lambda: told.__setitem__("lost", told["lost"] + 1)
-    model._compile()
+    model._move()
     return told
 
 
@@ -100,7 +102,7 @@ def test_your_words_and_languages_reach_parakeet():
 def test_a_compile_that_fails_leaves_parakeet_on_the_processor(monkeypatch):
     def fails(model_dir):
         raise RuntimeError("Compilation failed: ZE_RESULT_ERROR_UNSUPPORTED_FEATURE")
-    monkeypatch.setattr(parakeet_npu, "compile_encoder", fails)
+    monkeypatch.setattr(parakeet_npu, "load_encoder", fails)
     model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
     assert _moved(model) == {"ready": 0, "lost": 1} and not model.on_npu
     assert model.recognize(np.zeros(SECOND)) == "processor"
@@ -108,7 +110,7 @@ def test_a_compile_that_fails_leaves_parakeet_on_the_processor(monkeypatch):
 
 def test_a_dictation_that_fails_on_the_npu_is_typed_from_the_processor(monkeypatch):
     broken = Encoder("NPU", fails=True)
-    monkeypatch.setattr(parakeet_npu, "compile_encoder", lambda model_dir: broken)
+    monkeypatch.setattr(parakeet_npu, "load_encoder", lambda model_dir: broken)
     monkeypatch.setattr(parakeet_npu, "ParakeetModel", lambda model_dir: Parakeet())
     model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
     told = _moved(model)
@@ -131,7 +133,7 @@ def test_the_compile_runs_beside_the_dictations(monkeypatch):
     def slow(model_dir):
         go.wait(10)
         return Encoder("NPU")
-    monkeypatch.setattr(parakeet_npu, "compile_encoder", slow)
+    monkeypatch.setattr(parakeet_npu, "load_encoder", slow)
     model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
     model.move_to_npu(on_ready=done.set)
     assert model.recognize(np.zeros(SECOND)) == "processor"
@@ -177,6 +179,81 @@ def test_an_npu_that_doesnt_answer_counts_as_failed():
     with pytest.raises(parakeet_npu.NpuFailed, match="didn't answer"):
         encoder.run(None, {"audio_signal": np.ones((1, 128, 31), np.float32),
                            "length": np.array([30])})
+
+
+class Core:
+    """OpenVINO's Core with the NPU as a stand-in: notes what it compiled and
+    imported; *refuses* makes it refuse a saved copy, as after a firmware
+    update."""
+
+    def __init__(self, refuses=False):
+        self.refuses, self.compiled, self.imported = refuses, 0, []
+
+    def read_model(self, path):
+        return types.SimpleNamespace(reshape=lambda shapes: None)
+
+    def compile_model(self, model, device, config):
+        self.compiled += 1
+        compiled = Compiled()
+        compiled.export_model = lambda: io.BytesIO(b"compiled for the NPU")
+        return compiled
+
+    def import_model(self, saved, device):
+        if self.refuses:
+            raise RuntimeError("blob was compiled for another platform")
+        self.imported.append(bytes(saved))
+        return Compiled()
+
+
+@pytest.fixture
+def openvino(tmp_path, monkeypatch):
+    """parakeet_npu.load_encoder's OpenVINO, Core and folders, as stand-ins."""
+    core = Core()
+    passes = types.SimpleNamespace(Manager=lambda: types.SimpleNamespace(
+        register_pass=lambda p: None, run_passes=lambda m: None), ConstantFolding=lambda: None)
+    module = types.SimpleNamespace(passes=passes, Tensor=lambda data, shared_memory: data)
+    monkeypatch.setattr(npu_runtime, "load_openvino", lambda: (module, core))
+    monkeypatch.setattr(npu_runtime, "cache_folder", lambda: str(tmp_path / "compiled"))
+    model_dir = tmp_path / "parakeet"
+    model_dir.mkdir()
+    (model_dir / parakeet_npu.ENCODER_FILE).write_bytes(b"encoder")
+    return core, str(model_dir), tmp_path / "compiled"
+
+
+def test_parakeet_is_compiled_for_the_npu_once_and_loaded_from_then_on(openvino):
+    core, model_dir, folder = openvino
+    parakeet_npu.load_encoder(model_dir)
+    assert core.compiled == 1 and len(os.listdir(folder)) == 1
+    parakeet_npu.load_encoder(model_dir)
+    assert core.compiled == 1 and core.imported == [b"compiled for the NPU"]
+
+
+def test_a_copy_the_npu_wont_take_is_compiled_again(openvino):
+    core, model_dir, _folder = openvino
+    parakeet_npu.load_encoder(model_dir)
+    core.refuses = True
+    parakeet_npu.load_encoder(model_dir)
+    assert core.compiled == 2
+
+
+def test_saving_the_copy_clears_out_earlier_ones(openvino):
+    _core, model_dir, folder = openvino
+    folder.mkdir()
+    (folder / "parakeet-3001-1-openvino-2026.0.0-npu-1.30.0.blob").write_bytes(b"old")
+    (folder / "openvino_cache_entry.blob").write_bytes(b"OpenVINO's cache")
+    parakeet_npu.load_encoder(model_dir)
+    assert os.listdir(folder) == [os.path.basename(parakeet_npu._compiled_path(model_dir))]
+
+
+def test_a_copy_that_cant_be_saved_still_runs_on_the_npu(openvino, monkeypatch):
+    core, model_dir, folder = openvino
+    monkeypatch.setattr(parakeet_npu.os, "replace", _refuse)
+    assert isinstance(parakeet_npu.load_encoder(model_dir), parakeet_npu.NpuEncoder)
+    assert core.compiled == 1 and os.listdir(folder) == []     # no part-written copy left
+
+
+def _refuse(*args):
+    raise OSError(28, "No space left on device")
 
 
 # --- The dictation service -----------------------------------------------------

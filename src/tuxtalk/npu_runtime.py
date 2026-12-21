@@ -143,8 +143,8 @@ def folder():
 
 
 def cache_folder():
-    """Where OpenVINO keeps what it compiled for the NPU, so only the first
-    start compiles: it is about 1.2 GB."""
+    """Where Parakeet compiled for the NPU is kept (parakeet_npu.load_encoder),
+    so only the first start compiles: about 1.2 GB."""
     return os.path.join(_root(), "compiled")
 
 
@@ -331,8 +331,8 @@ def make_download_func():
 def _remove_other_versions(parent):
     """Earlier pins' folders, now that this pin is in place. Another Python's
     copy of this pin stays (an AppImage and a distro package can share the
-    data folder), and so does the compile cache: OpenVINO tells its own
-    entries apart by version."""
+    data folder), and so does the compiled copy, which parakeet_npu names by
+    version and replaces itself."""
     pinned = (f"openvino-{OPENVINO_VERSION}-", f"-driver-{DRIVER_VERSION}")
     with contextlib.suppress(FileNotFoundError):
         for entry in os.scandir(parent):
