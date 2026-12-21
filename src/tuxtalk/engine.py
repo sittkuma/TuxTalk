@@ -513,18 +513,41 @@ def _parakeet_on_npu(settings: Settings) -> bool:
     return False
 
 
-def _loaded(settings: Settings, loaded, where):
-    """*loaded*, and noted as running on *where*; Parakeet set to the NPU
-    starts moving there (parakeet_npu.py), on the processor until then."""
-    _record_engine(settings.model, where)
-    if where != "cpu" or not _parakeet_on_npu(settings):
+def _loaded(settings: Settings, loaded, where, to_npu):
+    """*loaded*, noted as running on *where*. With *to_npu*, Parakeet starts
+    moving to the NPU (parakeet_npu.py): on the processor until then, or,
+    with *where* "npu" (the npu_fallback setting off), loaded without the
+    processor's encoder and running nowhere until the NPU has it."""
+    if not to_npu:
         logger.info(f"Model loaded: {settings.model} on {where}")
+        _record_engine(settings.model, where)
         return loaded
-    logger.info(f"Model loaded: {settings.model} on cpu, moving to the NPU")
-    on_npu = ParakeetNpuModel(loaded, cached_model_dir(),
-                              fallback=lambda: getattr(live.settings, "npu_fallback", True))
+    on_processor = where != "npu"
+    if on_processor:
+        _record_engine(settings.model, "cpu")
+    logger.info(f"Model loaded: {settings.model} "
+                f"{'on cpu' if on_processor else 'without its processor encoder'}, "
+                "moving to the NPU")
+    on_npu = ParakeetNpuModel(loaded, cached_model_dir(), fallback=_npu_fallback,
+                              on_processor=on_processor)
     on_npu.move_to_npu(on_ready=_npu_took_over, on_lost=_npu_lost)
     return on_npu
+
+
+def _where_to_load(settings: Settings, to_npu) -> str:
+    """Where build loads the model after the graphics route: "cuda", "cpu",
+    or "npu" for Parakeet loaded without its processor encoder, to run on the
+    NPU alone (*to_npu*, the npu_fallback setting off). Parakeet gets here
+    only for the processor or the NPU, whatever the saved device says."""
+    from .parakeet_engine import is_parakeet    # this module's is_parakeet asks the loaded model
+    if settings.device.lower() == "cuda" and not is_parakeet(settings.model):
+        return "cuda"
+    return "npu" if to_npu and not settings.npu_fallback else "cpu"
+
+
+def _npu_fallback() -> bool:
+    """The npu_fallback setting as it is now: Preferences can change it."""
+    return getattr(live.settings, "npu_fallback", True)
 
 
 def _npu_took_over():
@@ -534,7 +557,14 @@ def _npu_took_over():
 
 
 def _npu_lost():
-    """The NPU couldn't take Parakeet, or stopped: the processor has it."""
+    """The NPU couldn't take Parakeet, or a dictation failed on it and the
+    processor took Parakeet, as the npu_fallback setting allows."""
+    if not _npu_fallback():
+        notify_module.notify(tr("Couldn't use the NPU"),
+                             tr("Parakeet isn't loaded on the processor, as set in Preferences. "
+                                "Choose Restart Service in the TuxTalk menu to try the NPU "
+                                "again."))
+        return
     processor_took_over()
     notify_module.notify(tr("Couldn't use the NPU"),
                          tr("TuxTalk is using the processor for now. Choose Restart Service "
@@ -559,10 +589,9 @@ def build(settings: Settings):
         settings = Settings(**{**vars(settings), "device": "cpu"})
     settings = _without_missing_cuda(settings)
 
-    # Parakeet gets here only for the processor (the graphics route returned
-    # above), whatever the saved device says; _loaded moves it on to the NPU.
-    on_cuda = settings.device.lower() == "cuda" and not is_parakeet(settings.model)
-    where = "cuda" if on_cuda else "cpu"
+    to_npu = _parakeet_on_npu(settings)
+    where = _where_to_load(settings, to_npu)
+    on_cuda = where == "cuda"
     try:
         model = download_model_with_progress(
             settings.model,
@@ -574,7 +603,7 @@ def build(settings: Settings):
         if model is None:
             raise ModelUnavailable(
                 f"The {settings.model} model was not downloaded (cancelled or failed)")
-        return _loaded(settings, model, where)
+        return _loaded(settings, model, where, to_npu)
     except BrokenModelFiles as e:
         raise ModelWontLoad(str(e)) from e
     except ModelUnavailable:

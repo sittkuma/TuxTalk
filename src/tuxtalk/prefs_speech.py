@@ -341,13 +341,13 @@ class SpeechSection(Tab):
         check.set_tooltip_text(tr(
             "Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
             "from the processor, which keeps Parakeet for the rest of the session.\n"
-            "Off: that dictation fails, TuxTalk keeps the recording to hear again,\n"
-            "and the next dictation tries the NPU again. Either way the processor takes\n"
-            "your dictations for the few seconds Parakeet needs to reach the NPU."))
+            "Off: Parakeet's encoder is never loaded on the processor. A dictation in the\n"
+            "few seconds before Parakeet is on the NPU, or one the NPU fails, isn't\n"
+            "typed: TuxTalk keeps the recording and hears it again once the NPU works."))
         check.connect("toggled", lambda c: self.update_config("npu_fallback", c.get_active()))
         self.npu_fallback = described(check, tr(
-            "A dictation the NPU can't finish is typed from the processor. Off, it "
-            "fails and is kept to try again."))
+            "A dictation the NPU can't finish is typed from the processor. Off, Parakeet "
+            "stays off the processor: dictations wait for the NPU and are kept to try again."))
         # The window's show_all() passes over the row and what's in it, so its
         # contents are shown here and the row alone by _show_npu_fallback.
         self.npu_fallback.foreach(lambda child: child.show_all())

@@ -23,6 +23,7 @@ instead, through whisper.cpp (parakeet_gpu.py), and this processor version
 is its fallback when it is downloaded too. With the NPU as the device, its
 encoder moves there (parakeet_npu.py).
 """
+import contextlib
 import os
 
 from . import npu_runtime
@@ -130,6 +131,37 @@ def cached_model_dir():
     return os.path.dirname(first)
 
 
+class _NoEncoder:
+    """What onnx-asr holds as Parakeet's encoder until the NPU's is put in."""
+
+    def run(self, _names, _feeds):
+        raise RuntimeError("Parakeet's encoder isn't loaded")
+
+
+@contextlib.contextmanager
+def _encoder_left_out():
+    """onnx-asr loading Parakeet with _NoEncoder in its encoder's place.
+    onnx-asr has no option for that, so for the load alone its nemo module
+    gets onnxruntime with an InferenceSession that knows the encoder's file."""
+    from onnx_asr.models import nemo    # with onnx_asr: only when Parakeet runs
+    onnxruntime = nemo.rt
+
+    class LeftOut:
+        def __getattr__(self, name):
+            return getattr(onnxruntime, name)
+
+        @staticmethod
+        def InferenceSession(path, *args, **kwargs):
+            if os.path.basename(str(path)).startswith("encoder-model"):
+                return _NoEncoder()
+            return onnxruntime.InferenceSession(path, *args, **kwargs)
+    nemo.rt = LeftOut()
+    try:
+        yield
+    finally:
+        nemo.rt = onnxruntime
+
+
 class ParakeetModel:
     """Loaded Parakeet model.
 
@@ -139,9 +171,11 @@ class ParakeetModel:
     more than it saved.
     """
 
-    def __init__(self, model_dir: str):
+    def __init__(self, model_dir: str, encoder=True):
         """Load the int8 model from model_dir on the processor, tuned for
-        speed (a thread per core) and for memory (none held between dictations)."""
+        speed (a thread per core) and for memory (none held between dictations).
+        With *encoder* False its encoder, 650 MB, is left out: Parakeet on the
+        NPU brings its own (parakeet_npu.py)."""
         import onnx_asr
         import onnxruntime  # with onnx_asr: only when Parakeet runs on the processor
         # CPU only. The onnxruntime we ship is the CPU build, and on CPU
@@ -152,13 +186,14 @@ class ParakeetModel:
         # memory for good: about 700 MB more after one 60 s dictation, every
         # one after it no faster. Without the pool it's given back each time.
         options.enable_cpu_mem_arena = False
-        self._model = onnx_asr.load_model(
-            _ONNX_ASR_MODEL,
-            model_dir,
-            quantization="int8",
-            providers=["CPUExecutionProvider"],
-            sess_options=options,
-        )
+        with contextlib.nullcontext() if encoder else _encoder_left_out():
+            self._model = onnx_asr.load_model(
+                _ONNX_ASR_MODEL,
+                model_dir,
+                quantization="int8",
+                providers=["CPUExecutionProvider"],
+                sess_options=options,
+            )
 
     def recognize(self, audio_f32) -> str:
         """Transcribe 16 kHz mono float32 audio and return the text. When
@@ -263,8 +298,9 @@ def _log_word(word, cost, kept):
         logger.info(f"Your Words: Parakeet wrote one of your words (cost {cost:.1f})")
 
 
-def load_parakeet_model():
-    """Load Parakeet from the local download.
+def load_parakeet_model(encoder=True):
+    """Load Parakeet from the local download, without its encoder if not
+    *encoder* (ParakeetModel).
 
     Raises FileNotFoundError if it has not been downloaded, so the caller can
     offer the download instead of failing mysteriously inside onnx-asr.
@@ -273,4 +309,4 @@ def load_parakeet_model():
     if model_dir is None:
         raise FileNotFoundError("Parakeet model has not been downloaded")
     logger.info(f"Loading Parakeet from {model_dir}")
-    return ParakeetModel(model_dir)
+    return ParakeetModel(model_dir, encoder)

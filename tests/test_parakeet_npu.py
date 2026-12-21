@@ -289,15 +289,21 @@ def service_loads(monkeypatch, npu):
     monkeypatch.setattr("tuxtalk.notify.notify", lambda *a: None)
     monkeypatch.setattr(engine, "notify_tray", lambda: None)
     monkeypatch.setattr(engine, "cached_model_dir", lambda: "/model")
-    monkeypatch.setattr(model_helper, "download_model_with_progress",
-                        lambda name, device, **k: Parakeet() if name == "parakeet-v3" else name)
+    asked = []
+
+    def download(name, device, **k):
+        asked.append(device)
+        return Parakeet() if name == "parakeet-v3" else name
+    monkeypatch.setattr(model_helper, "download_model_with_progress", download)
     started = []
     monkeypatch.setattr(parakeet_npu.ParakeetNpuModel, "move_to_npu",
                         lambda self, on_ready, on_lost: started.append((self, on_ready)))
 
-    def load(model, device, files=True):
+    def load(model, device, files=True, **settings):
         monkeypatch.setattr(npu_runtime, "is_installed", lambda: files)
-        return engine.build(config.Settings(model=model, device=device)), started
+        built = engine.build(config.Settings(model=model, device=device, **settings))
+        load.asked = asked
+        return built, started
     return load
 
 
@@ -319,3 +325,46 @@ def test_a_whisper_model_with_the_npu_chosen_runs_on_the_processor(service_loads
     built, started = service_loads("small", "npu")
     assert built == "small" and not started
     assert engine.running() == ("small", "cpu")
+
+
+def test_with_the_fallback_off_parakeet_loads_without_its_processor_encoder(service_loads):
+    built, started = service_loads("parakeet-v3", "npu", npu_fallback=False)
+    assert service_loads.asked == ["npu"]           # model_helper leaves the encoder out
+    assert isinstance(built, parakeet_npu.ParakeetNpuModel) and started
+    assert engine.running() is None                 # nothing runs until the NPU does
+    started[0][1]()
+    assert engine.running() == ("parakeet-v3", "npu")
+
+
+# --- Without the processor's encoder (the npu_fallback setting off) --------------
+
+def _npu_only(monkeypatch, fallback=False):
+    """Parakeet loaded without its processor encoder; loading one fails the test."""
+    monkeypatch.setattr(parakeet_npu, "ParakeetModel", _never_loaded)
+    return parakeet_npu.ParakeetNpuModel(Parakeet(Encoder("nowhere", fails=True)), "/model",
+                                         fallback=lambda: fallback, on_processor=False)
+
+
+def test_a_dictation_before_parakeet_is_on_the_npu_waits_for_it(npu, monkeypatch):
+    model = _npu_only(monkeypatch)
+    with pytest.raises(RuntimeError, match="isn't on the NPU yet"):
+        model.recognize(np.zeros(SECOND))
+    _moved(model)
+    assert model.recognize(np.zeros(SECOND)) == "NPU"
+
+
+def test_with_no_npu_and_no_processor_encoder_dictation_says_to_restart(monkeypatch):
+    def fails(model_dir):
+        raise RuntimeError("Compilation failed")
+    monkeypatch.setattr(parakeet_npu, "load_encoder", fails)
+    model = _npu_only(monkeypatch)
+    assert _moved(model) == {"ready": 0, "lost": 1}
+    with pytest.raises(RuntimeError, match="couldn't start on the NPU"):
+        model.recognize(np.zeros(SECOND))
+
+
+def test_the_fallback_turned_on_since_loads_the_processor_encoder_when_needed(monkeypatch):
+    model = _npu_only(monkeypatch, fallback=True)
+    monkeypatch.setattr(parakeet_npu, "ParakeetModel", lambda model_dir: Parakeet())
+    assert model.recognize(np.zeros(SECOND)) == "processor"
+

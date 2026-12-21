@@ -657,7 +657,7 @@ Pick it in Preferences → Dictation → Change model or device → Device → N
 
 The first time, Parakeet is compiled for the NPU, which takes a minute or two, and the processor takes your dictations meanwhile; the menu says "Parakeet on the processor (the NPU isn't ready)" until it's done. TuxTalk keeps the compiled copy (about 1.2 GB of disk) and loads it straight onto the NPU at every later start. Power Saving leaves Parakeet on the NPU loaded, as the NPU sits idle between dictations; it goes when dictation is switched off. The NPU only takes a fixed length of audio, so every dictation is padded to 30 seconds and a longer one goes in 30-second pieces, cut where you pause.
 
-If the NPU fails, Parakeet goes back to the processor and TuxTalk tells you; Restart Service tries the NPU again. To keep Parakeet off the processor, untick **If the NPU fails, use the processor** under the Device: a dictation the NPU fails is then kept to hear again rather than typed from the processor. The Flatpak can't reach the NPU, so it doesn't offer it.
+If the NPU fails, Parakeet goes back to the processor and TuxTalk tells you; Restart Service tries the NPU again. To keep Parakeet off the processor, untick **If the NPU fails, use the processor** under the Device: Parakeet's encoder is then never loaded on the processor, and a dictation the NPU fails, or one in the few seconds before Parakeet is on the NPU, is kept to hear again rather than typed. The Flatpak can't reach the NPU, so it doesn't offer it.
 
 </details>
 

@@ -11025,18 +11025,30 @@ msgid "If the NPU fails, use the processor"
 msgstr "Si la NPU falla, usar el procesador"
 
 #: prefs_speech.py
-msgid "A dictation the NPU can't finish is typed from the processor. Off, it fails and is kept to try again."
-msgstr "Un dictado que la NPU no puede terminar se escribe desde el procesador. Desactivado, falla y se guarda para volver a intentarlo."
+msgid "A dictation the NPU can't finish is typed from the processor. Off, Parakeet stays off the processor: dictations wait for the NPU and are kept to try again."
+msgstr "Un dictado que la NPU no puede terminar se escribe desde el procesador. Desactivado, Parakeet no usa el procesador: los dictados esperan a la NPU y se guardan para volver a intentarlo."
 
 #: prefs_speech.py
 msgid ""
 "Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
 "from the processor, which keeps Parakeet for the rest of the session.\n"
-"Off: that dictation fails, TuxTalk keeps the recording to hear again,\n"
-"and the next dictation tries the NPU again. Either way the processor takes\n"
-"your dictations for the few seconds Parakeet needs to reach the NPU."
-msgstr "Cuando Parakeet ya funciona en la NPU, un dictado que la NPU no puede terminar se\nescribe desde el procesador, que se queda con Parakeet el resto de la sesión.\nDesactivado: ese dictado falla, TuxTalk guarda la grabación para volver a oírla,\ny el siguiente dictado vuelve a probar la NPU. En los dos casos el procesador se\nencarga de tus dictados durante los pocos segundos que Parakeet tarda en llegar a la NPU."
+"Off: Parakeet's encoder is never loaded on the processor. A dictation in the\n"
+"few seconds before Parakeet is on the NPU, or one the NPU fails, isn't\n"
+"typed: TuxTalk keeps the recording and hears it again once the NPU works."
+msgstr "Cuando Parakeet ya funciona en la NPU, un dictado que la NPU no puede terminar se\nescribe desde el procesador, que se queda con Parakeet el resto de la sesión.\nDesactivado: el codificador de Parakeet nunca se carga en el procesador. Un dictado\nen los pocos segundos antes de que Parakeet esté en la NPU, o uno en el que falla la\nNPU, no se escribe: TuxTalk guarda la grabación y la vuelve a oír cuando la NPU\nfuncione."
 
 #: parakeet_npu.py
 msgid "Parakeet failed on the NPU. If it keeps happening, choose Restart Service in the TuxTalk menu."
 msgstr "Parakeet falló en la NPU. Si sigue pasando, elige Reiniciar el servicio en el menú de TuxTalk."
+
+#: parakeet_npu.py
+msgid "Parakeet couldn't start on the NPU. Choose Restart Service in the TuxTalk menu."
+msgstr "Parakeet no pudo arrancar en la NPU. Elige Reiniciar el servicio en el menú de TuxTalk."
+
+#: parakeet_npu.py
+msgid "Parakeet isn't on the NPU yet. Dictate again in a few seconds."
+msgstr "Parakeet aún no está en la NPU. Vuelve a dictar en unos segundos."
+
+#: engine.py
+msgid "Parakeet isn't loaded on the processor, as set in Preferences. Choose Restart Service in the TuxTalk menu to try the NPU again."
+msgstr "Parakeet no está cargado en el procesador, como se ajustó en Preferencias. Elige Reiniciar el servicio en el menú de TuxTalk para volver a probar la NPU."

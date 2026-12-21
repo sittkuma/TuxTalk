@@ -19,7 +19,8 @@ OpenVINO's own cache took 13 s to read and fold the model before it could
 look. Either way it runs on a thread of its own while the processor's
 encoder takes the dictations. Then the NPU's takes over and the
 processor's is let go; if the NPU fails or doesn't answer, the processor's
-is loaded again for the rest of the session.
+is loaded again for the rest of the session. With the npu_fallback setting
+off, the processor's encoder is never loaded: dictations wait for the NPU.
 """
 import contextlib
 import os
@@ -157,19 +158,24 @@ def _save(compiled, path):
 
 
 class ParakeetNpuModel:
-    """Parakeet on the processor (a loaded ParakeetModel) that moves its
-    encoder to the NPU once it's compiled there (move_to_npu); until then,
-    and for good once the NPU fails, the processor's encoder does the work.
-    With *fallback()* False (the npu_fallback setting), a dictation the NPU
-    fails fails instead, and the next one tries the NPU again. Offers
-    recognize(), set_words() and set_languages(), as ParakeetModel."""
+    """Parakeet (a loaded ParakeetModel) that moves its encoder to the NPU
+    once it's loaded there (move_to_npu). *on_processor* says whether it came
+    with the processor's encoder, which takes the dictations until then.
 
-    def __init__(self, processor_model, model_dir, fallback=lambda: True):
-        self._parakeet = processor_model
+    *fallback()* is the npu_fallback setting: on, a dictation the NPU fails
+    is finished on the processor, Parakeet's for the rest of the session.
+    Off, it fails, and so do dictations before Parakeet is on the NPU; the
+    service keeps them to hear again. Offers recognize(), set_words() and
+    set_languages(), as ParakeetModel."""
+
+    def __init__(self, parakeet, model_dir, fallback=lambda: True, on_processor=True):
+        self._parakeet = parakeet
         self._dir = model_dir
         self._fallback = fallback
         self._on_ready = self._on_lost = None
         self._on_npu = False
+        self._on_processor = on_processor
+        self._npu_failed = False        # the NPU couldn't take Parakeet at all
         self._closed = False
         # Held for a whole dictation, so the encoder isn't swapped under it.
         self._lock = threading.Lock()
@@ -196,8 +202,8 @@ class ParakeetNpuModel:
     def move_to_npu(self, on_ready=None, on_lost=None):
         """Load the encoder onto the NPU on a thread of its own. *on_ready*
         is called when the NPU takes over, *on_lost* when it can't (the
-        compile failed) or stops (a dictation failed on it): Parakeet is on
-        the processor from then on. Both are called outside the lock."""
+        compile failed) or a dictation failed on it and the processor took
+        Parakeet. Both are called outside the lock."""
         self._on_ready, self._on_lost = on_ready, on_lost
         threading.Thread(target=self._move, name="parakeet-npu", daemon=True).start()
 
@@ -207,41 +213,56 @@ class ParakeetNpuModel:
         try:
             encoder = load_encoder(self._dir)
         except (RuntimeError, OSError) as e:
-            logger.warning(f"Parakeet can't run on the NPU: {e}; it stays on the processor")
+            logger.warning(f"Parakeet can't run on the NPU: {e}")
+            self._npu_failed = True
             _call(self._on_lost)
             return
         with self._lock:
             if self._closed:
                 return
-            # The processor's encoder session goes with it, about 650 MB.
+            # The processor's encoder session, if there was one, goes with it: 650 MB.
             self._asr()._encoder = encoder
-            self._on_npu = True
+            self._on_npu, self._on_processor = True, False
         logger.info(f"Parakeet moved to the NPU, {time.monotonic() - started:.0f} s after loading")
         _call(self._on_ready)
 
     def recognize(self, audio_f32) -> str:
         """The text of 16 kHz mono float32 audio: on the NPU in pieces of up
-        to MAX_PIECE_S, or on the processor, there for good once the NPU fails."""
+        to MAX_PIECE_S, or on the processor, as fallback() allows."""
+        lost = False
         with self._lock:
-            if not self._on_npu:
-                return self._parakeet.recognize(audio_f32)
-            try:
-                return self._recognize_pieces(audio_f32)
-            except RuntimeError as e:
-                if not self._fallback():
-                    logger.warning(f"Parakeet failed on the NPU: {e}; not on the processor, "
-                                   "as set")
-                    raise RuntimeError(tr("Parakeet failed on the NPU. If it keeps happening, "
-                                          "choose Restart Service in the TuxTalk menu.")) from e
-                logger.warning(f"Parakeet failed on the NPU: {e}; "
-                               "moving it to the processor for the rest of this session")
-            # Should the processor's encoder not load, this dictation fails and
-            # the next one tries the NPU again.
-            self._asr()._encoder = ParakeetModel(self._dir)._model.asr._encoder
-            self._on_npu = False
+            if self._on_npu:
+                try:
+                    return self._recognize_pieces(audio_f32)
+                except RuntimeError as e:
+                    if not self._fallback():
+                        logger.warning(f"Parakeet failed on the NPU: {e}; not on the processor, "
+                                       "as set")
+                        raise RuntimeError(tr("Parakeet failed on the NPU. If it keeps "
+                                              "happening, choose Restart Service in the "
+                                              "TuxTalk menu.")) from e
+                    logger.warning(f"Parakeet failed on the NPU: {e}; "
+                                   "moving it to the processor for the rest of this session")
+                    self._on_npu, lost = False, True
+            self._to_processor()
             text = self._parakeet.recognize(audio_f32)
-        _call(self._on_lost)
+        if lost:
+            _call(self._on_lost)
         return text
+
+    def _to_processor(self):
+        """Have the processor's encoder in place for a dictation, loading it if
+        fallback() allows; raise, saying why, if it doesn't. One that won't
+        load fails this dictation, and the next one tries again."""
+        if self._on_processor:
+            return
+        if not self._fallback():
+            raise RuntimeError(
+                tr("Parakeet couldn't start on the NPU. Choose Restart Service in the TuxTalk "
+                   "menu.") if self._npu_failed else
+                tr("Parakeet isn't on the NPU yet. Dictate again in a few seconds."))
+        self._asr()._encoder = ParakeetModel(self._dir)._model.asr._encoder
+        self._on_processor = True
 
     def _recognize_pieces(self, audio_f32):
         """recognize() on the NPU, a piece at a time; held_back_text is all

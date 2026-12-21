@@ -12,7 +12,8 @@ before 0.15.0, so older entries use that name.
   processor takes your dictations, and later starts load that compiled
   copy. Power Saving leaves Parakeet on the NPU loaded. If the NPU fails,
   the processor finishes the dictation, unless "If the NPU fails, use the
-  processor" is unticked under the Device.
+  processor" is unticked under the Device: then Parakeet's encoder never
+  loads on the processor, and dictations wait for the NPU.
 
 ## [0.29.0] - 2026-12-16
 
