@@ -477,6 +477,14 @@ def processor_took_over():
         threading.Thread(target=notify_tray, name="tell-tray-processor", daemon=True).start()
 
 
+def stays_loaded() -> bool:
+    """Whether Power Saving leaves the model loaded: Parakeet on the NPU. The
+    NPU sits idle between dictations, and loading Parakeet again after a rest
+    would cost the processor the work Power Saving is there to save. It goes
+    when dictation is switched off, with the service."""
+    return isinstance(model, ParakeetNpuModel) and model.on_npu
+
+
 def on_graphics_card() -> bool:
     """Whether a model is loaded, not resting (Power Saving), and runs on a
     graphics card, or the NPU, now (see _running_engine)."""

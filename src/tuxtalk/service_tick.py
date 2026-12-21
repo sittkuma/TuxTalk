@@ -166,8 +166,9 @@ def tick(cfg, svc: "ServiceState") -> "hotkey_keys.Hotkeys | None":
     _queue_kept_dictation(cfg, svc, now)
     # Not mid-dictation, nor with one waiting to be typed; idle counts from key-up.
     # Nor while the wake word listens: its dictation would wait on the model.
+    # Nor on the NPU, where resting saves nothing (engine.stays_loaded).
     if (svc.timeout_enabled and not rs.state.is_recording and engine.model is not None
-            and dictation_worker.idle()
+            and not engine.stays_loaded() and dictation_worker.idle()
             and wake_listener.state() != wake_listener.LISTENING
             and now - svc.last_activity > svc.timeout_seconds):
         engine.rest(svc.timeout_minutes)

@@ -10,7 +10,7 @@ before 0.15.0, so older entries use that name.
   several times faster, with the processor left free. It's a one-time
   124 MB download; the first start compiles Parakeet for the NPU while the
   processor takes your dictations, and later starts load that compiled
-  copy.
+  copy. Power Saving leaves Parakeet on the NPU loaded.
 
 ## [0.29.0] - 2026-12-16
 

@@ -100,6 +100,7 @@ a ~ or something like ^[[19~ before the words:
   • <b>Power Saving</b> (on by default on laptops): after 5 minutes without dictating,
     TuxTalk lets the speech model rest. Your keys keep working; the first dictation
     after a break takes a few seconds longer. Preferences → Dictation → Start-up and power.
+    Parakeet on the NPU stays loaded: the NPU sits idle between dictations.
 
 ### Performance presets (TuxTalk menu → Performance)
   • <b>Recommended for this computer:</b> the setup TuxTalk picks for your graphics

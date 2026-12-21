@@ -405,7 +405,8 @@ class DictationTab(Tab):
         check.set_tooltip_text(
             tr("Saves battery on a laptop: after the minutes below without dictating, the\n"
                "speech model lets go of the processor and the graphics card. Your keys keep\n"
-               "working, and the next dictation loads it again.\n\n"
+               "working, and the next dictation loads it again. Parakeet on the NPU stays\n"
+               "loaded: the NPU sits idle while it waits.\n\n"
                "On by default on laptops, off on desktop computers."))
         row = setting(grid, row, check, tr("Lets the processor and graphics card rest after a "
                          "while without dictating. On by default on laptops."))
