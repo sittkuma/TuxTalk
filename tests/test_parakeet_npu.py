@@ -1,0 +1,180 @@
+"""Parakeet on Intel's NPU (parakeet_npu.py): the processor dictates until
+the NPU's encoder is compiled, a long dictation goes to it in pieces, and a
+failure moves Parakeet back to the processor. onnx-asr and OpenVINO are
+stand-ins here; the encoder that comes back is what the tests watch."""
+import threading
+import types
+
+import numpy as np
+import pytest
+
+from tuxtalk import parakeet_npu
+
+SECOND = parakeet_npu.SAMPLE_RATE
+
+
+class Encoder:
+    """An encoder session, named for where it runs, noting each piece it's
+    given (in seconds); *fails* makes it fail as a broken NPU would."""
+
+    def __init__(self, where, fails=False):
+        self.where, self.fails, self.pieces = where, fails, []
+
+    def run(self, _names, feeds):
+        if self.fails:
+            raise RuntimeError("the NPU stopped")
+        self.pieces.append(len(feeds) / SECOND)
+        return self.where
+
+
+class Parakeet:
+    """ParakeetModel as parakeet_npu sees it: onnx-asr's model inside, whose
+    encoder writes "<where it ran>" for each recording."""
+
+    def __init__(self, encoder=None):
+        self._model = types.SimpleNamespace(asr=types.SimpleNamespace(
+            _encoder=encoder or Encoder("processor")))
+        self.held_back_text = ""
+        self.words = self.languages = None
+
+    def recognize(self, audio):
+        self.held_back_text = "Ж"
+        return self._model.asr._encoder.run(["outputs"], audio)
+
+    def set_words(self, words):
+        self.words = words
+
+    def set_languages(self, languages):
+        self.languages = languages
+
+
+@pytest.fixture
+def npu(monkeypatch):
+    """The NPU's compiled encoder, as compile_encoder hands it over."""
+    encoder = Encoder("NPU")
+    monkeypatch.setattr(parakeet_npu, "compile_encoder", lambda model_dir: encoder)
+    return encoder
+
+
+def _moved(model):
+    """*model* once its move to the NPU is done; (ready, lost) counts."""
+    told = {"ready": 0, "lost": 0}
+    model._on_ready = lambda: told.__setitem__("ready", told["ready"] + 1)
+    model._on_lost = lambda: told.__setitem__("lost", told["lost"] + 1)
+    model._compile()
+    return told
+
+
+def test_dictations_stay_on_the_processor_until_the_npu_is_ready(npu):
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
+    assert model.recognize(np.zeros(3 * SECOND)) == "processor"
+    told = _moved(model)
+    assert told == {"ready": 1, "lost": 0} and model.on_npu
+    assert model.recognize(np.zeros(3 * SECOND)) == "NPU"
+
+
+def test_a_long_dictation_goes_to_the_npu_in_pieces_it_was_compiled_for(npu):
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
+    _moved(model)
+    text = model.recognize(np.zeros(75 * SECOND))
+    assert sum(npu.pieces) == 75 and max(npu.pieces) <= parakeet_npu.MAX_PIECE_S
+    assert text == " ".join(["NPU"] * len(npu.pieces))
+
+
+def test_what_the_alphabet_hold_held_back_is_every_pieces_not_the_last_ones(npu):
+    parakeet = Parakeet()
+    model = parakeet_npu.ParakeetNpuModel(parakeet, "/model")
+    _moved(model)
+    model.recognize(np.zeros(75 * SECOND))
+    assert len(npu.pieces) > 1 and model.held_back_text == "Ж" * len(npu.pieces)
+
+
+def test_your_words_and_languages_reach_parakeet():
+    parakeet = Parakeet()
+    model = parakeet_npu.ParakeetNpuModel(parakeet, "/model")
+    model.set_words(["TuxTalk"])
+    model.set_languages(["de"])
+    assert parakeet.words == ["TuxTalk"] and parakeet.languages == ["de"]
+
+
+def test_a_compile_that_fails_leaves_parakeet_on_the_processor(monkeypatch):
+    def fails(model_dir):
+        raise RuntimeError("Compilation failed: ZE_RESULT_ERROR_UNSUPPORTED_FEATURE")
+    monkeypatch.setattr(parakeet_npu, "compile_encoder", fails)
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
+    assert _moved(model) == {"ready": 0, "lost": 1} and not model.on_npu
+    assert model.recognize(np.zeros(SECOND)) == "processor"
+
+
+def test_a_dictation_that_fails_on_the_npu_is_typed_from_the_processor(monkeypatch):
+    broken = Encoder("NPU", fails=True)
+    monkeypatch.setattr(parakeet_npu, "compile_encoder", lambda model_dir: broken)
+    monkeypatch.setattr(parakeet_npu, "ParakeetModel", lambda model_dir: Parakeet())
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
+    told = _moved(model)
+    assert model.recognize(np.zeros(SECOND)) == "processor"
+    assert told == {"ready": 1, "lost": 1} and not model.on_npu
+    assert model.recognize(np.zeros(SECOND)) == "processor"     # and the next one
+
+
+def test_power_saving_drops_a_compile_still_running(npu):
+    parakeet = Parakeet()
+    model = parakeet_npu.ParakeetNpuModel(parakeet, "/model")
+    model.close()
+    _moved(model)
+    assert not model.on_npu and parakeet._model.asr._encoder.where == "processor"
+
+
+def test_the_compile_runs_beside_the_dictations(monkeypatch):
+    go, done = threading.Event(), threading.Event()
+
+    def slow(model_dir):
+        go.wait(10)
+        return Encoder("NPU")
+    monkeypatch.setattr(parakeet_npu, "compile_encoder", slow)
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model")
+    model.move_to_npu(on_ready=done.set)
+    assert model.recognize(np.zeros(SECOND)) == "processor"
+    go.set()
+    assert done.wait(10) and model.recognize(np.zeros(SECOND)) == "NPU"
+
+
+class Compiled:
+    """OpenVINO's compiled encoder: *answers* False is an NPU that doesn't."""
+
+    def __init__(self, answers=True):
+        self.answers, self.given = answers, None
+
+    def create_infer_request(self):
+        return self
+
+    def output(self, name):
+        return name
+
+    def start_async(self, inputs):
+        self.given = inputs
+
+    def wait_for(self, timeout_ms):
+        return self.answers
+
+    def get_tensor(self, name):
+        return types.SimpleNamespace(data=np.array([1.0 if name == "outputs" else 2]))
+
+
+def test_the_npu_gets_every_recording_padded_to_its_one_length():
+    compiled = Compiled()
+    parakeet_npu.NpuEncoder(compiled).run(None, {
+        "audio_signal": np.ones((1, parakeet_npu.FEATURES, 31), np.float32),
+        "length": np.array([30])})
+    padded = compiled.given["audio_signal"]
+    assert padded.shape == (1, parakeet_npu.FEATURES, parakeet_npu.PIECE_FRAMES)
+    assert padded[:, :, :31].all() and not padded[:, :, 31:].any()
+    assert list(compiled.given["length"]) == [30]
+
+
+def test_an_npu_that_doesnt_answer_counts_as_failed():
+    encoder = parakeet_npu.NpuEncoder(Compiled(answers=False))
+    with pytest.raises(parakeet_npu.NpuFailed, match="didn't answer"):
+        encoder.run(None, {"audio_signal": np.ones((1, 128, 31), np.float32),
+                           "length": np.array([30])})
+

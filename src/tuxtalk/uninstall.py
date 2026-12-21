@@ -69,10 +69,10 @@ PERSONAL_DATA = ("stats.json", "stats.json.bak", transcript_history.RECENT_FILE,
 # (tests/test_uninstall.py makes every name in the code pick one of the two).
 # A source install's venv is the program, gone whether settings stay or not.
 # .show_welcome_on_restart is only in an old TalkType's folder.
-DOWNLOADED_DATA = ("cuda", "ai-engine", "parakeet-ultra", "whisper-vulkan", "kwin", "updates",
-                   "wake-models", source_install.VENV_NAME, ".first_run_done", ".hotkey_test_mode",
-                   "remote_desktop_token", gnome_keybindings.BACKUP_NAME, kept_answers.FILE_NAME,
-                   ".show_welcome_on_restart")
+DOWNLOADED_DATA = ("cuda", "ai-engine", "parakeet-ultra", "whisper-vulkan", "npu", "kwin",
+                   "updates", "wake-models", source_install.VENV_NAME, ".first_run_done",
+                   ".hotkey_test_mode", "remote_desktop_token", gnome_keybindings.BACKUP_NAME,
+                   kept_answers.FILE_NAME, ".show_welcome_on_restart")
 # The folders in it whose programs TuxTalk runs, stopped before deleting.
 ENGINE_FOLDERS = ("whisper-vulkan", "ai-engine", "parakeet-ultra", "cuda")
 # What TuxTalk keeps in its settings folder (tests/test_uninstall.py again).
@@ -88,7 +88,7 @@ CONFIG_NAMES = ("config.toml", "custom_commands.toml", custom_words.FILE_NAME, "
 # its own folders goes whole, downloads and all; one that is a link (an
 # engine moved to a bigger disk) loses only the link, and the folder it
 # leads to stays, as TuxTalk didn't make it there.
-FOLDER_NAMES = ("cuda", "ai-engine", "parakeet-ultra", "whisper-vulkan", "kwin", "updates",
+FOLDER_NAMES = ("cuda", "ai-engine", "parakeet-ultra", "whisper-vulkan", "npu", "kwin", "updates",
                 "wake-models", source_install.VENV_NAME, "backups")
 
 
