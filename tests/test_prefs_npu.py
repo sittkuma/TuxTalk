@@ -67,6 +67,16 @@ def test_the_npu_is_kept_only_once_its_download_arrived(speech, monkeypatch, ans
     assert section.config["device"] == device
 
 
+def test_the_fallback_tickbox_shows_only_with_the_npu_chosen_and_sets_the_setting(speech):
+    section, _shown = speech(device="npu")
+    assert section.npu_fallback.get_visible()
+    tickbox = section.npu_fallback.get_children()[0]
+    tickbox.set_active(False)
+    assert section.config["npu_fallback"] is False
+    section.device_combo.set_active_id("cpu")
+    assert not section.npu_fallback.get_visible()
+
+
 def test_the_npu_entry_names_its_download_until_its_files_are_here(monkeypatch):
     monkeypatch.setattr(npu_runtime, "is_installed", lambda: False)
     assert npu_runtime.DOWNLOAD_SIZE_TEXT in device_label("npu", "parakeet-v3", False)

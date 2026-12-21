@@ -111,6 +111,9 @@ class Settings:
     # On a computer with more than one card, the one to use, by name
     # (graphics_cards.py); empty lets each engine choose
     graphics_card: str = ""
+    # Parakeet on the NPU: a dictation the NPU fails is typed from the
+    # processor; off, it fails and is kept to hear again (parakeet_npu.py)
+    npu_fallback: bool = True
     hotkey: str = ""            # hold-to-talk hotkey (empty until user picks during onboarding)
     beeps: bool = True          # beeps on/off
     smart_quotes: bool = True   # "smart quotes"
@@ -638,6 +641,8 @@ LIVE_APPLIED_KEYS = {
     "recommend_notice_shown",
     "parakeet_update_offered",
     "vulkan_slower",
+    # Read off live.settings when the NPU fails a dictation (parakeet_npu).
+    "npu_fallback",
     # Read off live.settings after each dictation, for the languages
     # question (language_offer); the language set by hand is "language".
     "language_mode",

@@ -521,7 +521,8 @@ def _loaded(settings: Settings, loaded, where):
         logger.info(f"Model loaded: {settings.model} on {where}")
         return loaded
     logger.info(f"Model loaded: {settings.model} on cpu, moving to the NPU")
-    on_npu = ParakeetNpuModel(loaded, cached_model_dir())
+    on_npu = ParakeetNpuModel(loaded, cached_model_dir(),
+                              fallback=lambda: getattr(live.settings, "npu_fallback", True))
     on_npu.move_to_npu(on_ready=_npu_took_over, on_lost=_npu_lost)
     return on_npu
 

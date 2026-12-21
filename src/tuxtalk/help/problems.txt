@@ -137,6 +137,9 @@ again there. The log is {log_path}.{kde_notice}
     Service tries the NPU again. The NPU's compiler needs firmware about as new as
     TuxTalk's NPU driver ({NPU_DRIVER}): if the log says MAPPED_INFERENCE_VERSION is
     not compatible, update your distribution's linux-firmware package.
+    With <b>If the NPU fails, use the processor</b> off (Preferences → Dictation →
+    Change model or device), a dictation the NPU fails says "Parakeet failed on the
+    NPU" instead, and TuxTalk keeps the recording to hear again.
   • <b>"Transcription failed":</b> when the speech engine itself failed, TuxTalk keeps
     the recording (up to three), and the notice says so. Once the engine works again,
     after Restart Service or your next dictation, it hears it again while you're not

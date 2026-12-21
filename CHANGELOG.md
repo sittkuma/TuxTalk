@@ -10,7 +10,9 @@ before 0.15.0, so older entries use that name.
   several times faster, with the processor left free. It's a one-time
   124 MB download; the first start compiles Parakeet for the NPU while the
   processor takes your dictations, and later starts load that compiled
-  copy. Power Saving leaves Parakeet on the NPU loaded.
+  copy. Power Saving leaves Parakeet on the NPU loaded. If the NPU fails,
+  the processor finishes the dictation, unless "If the NPU fails, use the
+  processor" is unticked under the Device.
 
 ## [0.29.0] - 2026-12-16
 

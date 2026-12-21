@@ -31,6 +31,7 @@ import numpy as np
 from . import npu_runtime
 from .audio_pieces import cut_points
 from .download_utils import remove_tree
+from .i18n import tr
 from .logger import setup_logger
 from .parakeet_engine import ParakeetModel
 
@@ -74,6 +75,7 @@ class NpuEncoder:
         padded[:, :, :frames] = features
         self._request.start_async({"audio_signal": padded, "length": feeds["length"]})
         if not self._request.wait_for(ANSWER_TIMEOUT_MS):
+            self._request.cancel()      # or the next dictation finds it still busy
             raise NpuFailed(f"the NPU didn't answer within {ANSWER_TIMEOUT_MS // 1000} s")
         return [self._request.get_tensor(output).data.copy() for output in self._outputs]
 
@@ -158,11 +160,14 @@ class ParakeetNpuModel:
     """Parakeet on the processor (a loaded ParakeetModel) that moves its
     encoder to the NPU once it's compiled there (move_to_npu); until then,
     and for good once the NPU fails, the processor's encoder does the work.
-    Offers recognize(), set_words() and set_languages(), as ParakeetModel."""
+    With *fallback()* False (the npu_fallback setting), a dictation the NPU
+    fails fails instead, and the next one tries the NPU again. Offers
+    recognize(), set_words() and set_languages(), as ParakeetModel."""
 
-    def __init__(self, processor_model, model_dir):
+    def __init__(self, processor_model, model_dir, fallback=lambda: True):
         self._parakeet = processor_model
         self._dir = model_dir
+        self._fallback = fallback
         self._on_ready = self._on_lost = None
         self._on_npu = False
         self._closed = False
@@ -223,6 +228,11 @@ class ParakeetNpuModel:
             try:
                 return self._recognize_pieces(audio_f32)
             except RuntimeError as e:
+                if not self._fallback():
+                    logger.warning(f"Parakeet failed on the NPU: {e}; not on the processor, "
+                                   "as set")
+                    raise RuntimeError(tr("Parakeet failed on the NPU. If it keeps happening, "
+                                          "choose Restart Service in the TuxTalk menu.")) from e
                 logger.warning(f"Parakeet failed on the NPU: {e}; "
                                "moving it to the processor for the rest of this session")
             # Should the processor's encoder not load, this dictation fails and

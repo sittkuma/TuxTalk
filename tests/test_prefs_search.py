@@ -74,7 +74,7 @@ def _describe(widget):
     return f"{type(widget).__name__} {words or widget.get_tooltip_text() or ''}"[:80]
 
 
-@pytest.mark.parametrize("settings", [{}, {"chunked_dictation": True}])
+@pytest.mark.parametrize("settings", [{}, {"chunked_dictation": True}, {"device": "npu"}])
 def test_every_setting_preferences_shows_can_be_searched(prefs_window, settings):
     """Each control a person can see, folds opened, is found by searching
     the name the window shows for it. A new one with no words beside it (or

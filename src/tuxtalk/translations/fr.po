@@ -11023,3 +11023,24 @@ msgstr "Parakeet tourne sur le NPU avec OpenVINO d'Intel et le pilote et le comp
 #: prefs_speech.py
 msgid "NPU files"
 msgstr "Fichiers du NPU"
+
+#: prefs_speech.py
+msgid "If the NPU fails, use the processor"
+msgstr "Si le NPU échoue, utiliser le processeur"
+
+#: prefs_speech.py
+msgid "A dictation the NPU can't finish is typed from the processor. Off, it fails and is kept to try again."
+msgstr "Une dictée que le NPU ne peut pas finir est écrite depuis le processeur. Désactivé, elle échoue et est gardée pour réessayer."
+
+#: prefs_speech.py
+msgid ""
+"Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
+"from the processor, which keeps Parakeet for the rest of the session.\n"
+"Off: that dictation fails, TuxTalk keeps the recording to hear again,\n"
+"and the next dictation tries the NPU again. Either way the processor takes\n"
+"your dictations for the few seconds Parakeet needs to reach the NPU."
+msgstr "Une fois Parakeet sur le NPU, une dictée que le NPU ne peut pas finir est écrite\ndepuis le processeur, qui garde Parakeet pour le reste de la session.\nDésactivé : cette dictée échoue, TuxTalk garde l'enregistrement pour le réécouter,\net la dictée suivante réessaie le NPU. Dans les deux cas, le processeur prend vos\ndictées pendant les quelques secondes dont Parakeet a besoin pour atteindre le NPU."
+
+#: parakeet_npu.py
+msgid "Parakeet failed on the NPU. If it keeps happening, choose Restart Service in the TuxTalk menu."
+msgstr "Parakeet a échoué sur le NPU. Si ça se reproduit, choisissez Redémarrer le service dans le menu de TuxTalk."

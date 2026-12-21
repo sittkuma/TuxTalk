@@ -119,6 +119,24 @@ def test_a_dictation_that_fails_on_the_npu_is_typed_from_the_processor(monkeypat
     assert model.recognize(np.zeros(SECOND)) == "processor"     # and the next one
 
 
+def test_with_the_fallback_off_a_dictation_the_npu_fails_fails_and_the_next_tries_again(
+        monkeypatch):
+    broken = Encoder("NPU", fails=True)
+    monkeypatch.setattr(parakeet_npu, "load_encoder", lambda model_dir: broken)
+    monkeypatch.setattr(parakeet_npu, "ParakeetModel", _never_loaded)
+    model = parakeet_npu.ParakeetNpuModel(Parakeet(), "/model", fallback=lambda: False)
+    told = _moved(model)
+    with pytest.raises(RuntimeError, match="Restart Service"):
+        model.recognize(np.zeros(SECOND))
+    assert model.on_npu and told["lost"] == 0
+    broken.fails = False                 # the NPU answers again
+    assert model.recognize(np.zeros(SECOND)) == "NPU"
+
+
+def _never_loaded(model_dir):
+    raise AssertionError("the processor's encoder was loaded with the fallback off")
+
+
 def test_power_saving_drops_a_compile_still_running(npu):
     parakeet = Parakeet()
     model = parakeet_npu.ParakeetNpuModel(parakeet, "/model")
@@ -159,6 +177,9 @@ class Compiled:
     def wait_for(self, timeout_ms):
         return self.answers
 
+    def cancel(self):
+        self.cancelled = True
+
     def get_tensor(self, name):
         return types.SimpleNamespace(data=np.array([1.0 if name == "outputs" else 2]))
 
@@ -174,11 +195,13 @@ def test_the_npu_gets_every_recording_padded_to_its_one_length():
     assert list(compiled.given["length"]) == [30]
 
 
-def test_an_npu_that_doesnt_answer_counts_as_failed():
-    encoder = parakeet_npu.NpuEncoder(Compiled(answers=False))
+def test_an_npu_that_doesnt_answer_counts_as_failed_and_is_freed_for_the_next():
+    compiled = Compiled(answers=False)
+    encoder = parakeet_npu.NpuEncoder(compiled)
     with pytest.raises(parakeet_npu.NpuFailed, match="didn't answer"):
         encoder.run(None, {"audio_signal": np.ones((1, 128, 31), np.float32),
                            "length": np.array([30])})
+    assert compiled.cancelled
 
 
 class Core:

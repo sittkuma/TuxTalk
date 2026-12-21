@@ -22,7 +22,7 @@ from .logger import setup_logger
 from .message_box import message_dialog, show_message
 from .prefs_graphics_card import GraphicsCardRow
 from .prefs_language import CommandLanguageRow, LanguageRow, language_summary
-from .prefs_tab import Tab, dropdown, fold, tip_label
+from .prefs_tab import Tab, described, dropdown, fold, tip_label
 from .ui_style import WARNING_AMBER
 from .cuda_download import DOWNLOAD_SIZE_TEXT as CUDA_SIZE_TEXT
 from .whisper_vulkan import ENGINE_SIZE_TEXT
@@ -202,6 +202,7 @@ class SpeechSection(Tab):
         self._build_device_row(setup, 2)
         self.graphics_card = GraphicsCardRow(self.win)
         self.graphics_card.build(setup, 3, self._card_device())
+        self._build_npu_fallback_row(setup, 4)
         self.language = LanguageRow(self.win, self.selected_model, self.update_hint)
         row = self.language.build(language, 0)
         self.command_language = CommandLanguageRow(self.win)
@@ -332,6 +333,31 @@ class SpeechSection(Tab):
         self.device_combo.connect("changed", self._on_device_changed)
         setup.attach(self.device_combo, 1, row, 1, 1)
 
+    def _build_npu_fallback_row(self, setup, row):
+        """The NPU's fallback tickbox at *row* of the fold, shown only with
+        the NPU chosen (_show_npu_fallback)."""
+        check = Gtk.CheckButton(label=tr("If the NPU fails, use the processor"))
+        check.set_active(bool(self.config.get("npu_fallback", True)))
+        check.set_tooltip_text(tr(
+            "Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
+            "from the processor, which keeps Parakeet for the rest of the session.\n"
+            "Off: that dictation fails, TuxTalk keeps the recording to hear again,\n"
+            "and the next dictation tries the NPU again. Either way the processor takes\n"
+            "your dictations for the few seconds Parakeet needs to reach the NPU."))
+        check.connect("toggled", lambda c: self.update_config("npu_fallback", c.get_active()))
+        self.npu_fallback = described(check, tr(
+            "A dictation the NPU can't finish is typed from the processor. Off, it "
+            "fails and is kept to try again."))
+        # The window's show_all() passes over the row and what's in it, so its
+        # contents are shown here and the row alone by _show_npu_fallback.
+        self.npu_fallback.foreach(lambda child: child.show_all())
+        self.npu_fallback.set_no_show_all(True)
+        setup.attach(self.npu_fallback, 0, row, 2, 1)
+
+    def _show_npu_fallback(self):
+        """Show the NPU's fallback tickbox while the Device dropdown shows the NPU."""
+        self.npu_fallback.set_visible(self.device_combo.get_active_id() == "npu")
+
     def _card_device(self):
         """The device the Graphics card row lists cards for: the one the
         Device dropdown shows, but none for Parakeet on CUDA, which runs on
@@ -363,6 +389,7 @@ class SpeechSection(Tab):
         model = self.selected_model()
         self._relabel_cuda_option(model)
         self.graphics_card.follow_device(self._card_device())
+        self._show_npu_fallback()
         self.language.show_list_button()
         self._update_recommended_row(model)
         from . import language_limit
