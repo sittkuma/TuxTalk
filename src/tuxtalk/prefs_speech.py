@@ -5,23 +5,24 @@ click away; a fold holds the Model and Device dropdowns. The Language card
 beside it holds the language rows (prefs_language.py), which the setup line
 and the warnings follow. Picking a model or device that needs files first sets
 them up: CUDA's download (which then switches to CUDA at once,
-_cuda_downloaded), or Vulkan's download and speed check. The model itself
-downloads on Apply or OK (download_selected_model), and a download that
-never finishes is rolled back (rollback_download).
+_cuda_downloaded), Vulkan's download and speed check, or the NPU's download.
+The model itself downloads on Apply or OK (download_selected_model), and a
+download that never finishes is rolled back (rollback_download).
 """
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
-from . import recommend
+from . import npu_runtime, recommend
 from .config import Settings
+from .download_progress_dialog import DownloadTask, run_downloads
 from .i18n import tr
 from .settings_schema import VALID_MODELS
 from .logger import setup_logger
 from .message_box import message_dialog, show_message
 from .prefs_graphics_card import GraphicsCardRow
 from .prefs_language import CommandLanguageRow, LanguageRow, language_summary
-from .prefs_tab import Tab, dropdown, fold, tip_label
+from .prefs_tab import Tab, described, dropdown, fold, tip_label
 from .ui_style import WARNING_AMBER
 from .cuda_download import DOWNLOAD_SIZE_TEXT as CUDA_SIZE_TEXT
 from .whisper_vulkan import ENGINE_SIZE_TEXT
@@ -45,12 +46,14 @@ def model_setting_warning(model, device, language_mode, language, language_name=
     """What's wrong with this model/device/language combination, or "".
 
     Parakeet can't run on CUDA: with that device it quietly uses the processor
-    while Preferences says "CUDA (GPU)". And it knows 25 languages, detects the
-    one spoken and ignores the language setting, so choosing Japanese with it
-    gets nothing useful; a list of languages only keeps it to their alphabets.
+    while Preferences says "CUDA (GPU)"; nor can Whisper on the NPU. And
+    Parakeet knows 25 languages, detects the one spoken and ignores the
+    language setting, so choosing Japanese with it gets nothing useful; a list
+    of languages only keeps it to their alphabets.
     """
     if model != "parakeet-v3":
-        return ""
+        return (tr("Only Parakeet can use the NPU, so this model runs on the processor.")
+                if device == "npu" else "")
     from .parakeet_engine import PARAKEET_LANGUAGES
     notes = []
     if device == "cuda":
@@ -86,6 +89,10 @@ def device_label(device, model, cuda_ready):
     if device == "vulkan":
         from .whisper_vulkan import DEVICE_LABEL
         return DEVICE_LABEL
+    if device == "npu":
+        return (tr("NPU (Intel, Parakeet only)") if npu_runtime.is_installed()
+                else tr("NPU (Intel, Parakeet only, {size} download)").format(
+                    size=npu_runtime.DOWNLOAD_SIZE_TEXT))
     if device != "cuda":
         return "CPU"
     from .parakeet_engine import is_parakeet
@@ -195,6 +202,7 @@ class SpeechSection(Tab):
         self._build_device_row(setup, 2)
         self.graphics_card = GraphicsCardRow(self.win)
         self.graphics_card.build(setup, 3, self._card_device())
+        self._build_npu_fallback_row(setup, 4)
         self.language = LanguageRow(self.win, self.selected_model, self.update_hint)
         row = self.language.build(language, 0)
         self.command_language = CommandLanguageRow(self.win)
@@ -325,6 +333,31 @@ class SpeechSection(Tab):
         self.device_combo.connect("changed", self._on_device_changed)
         setup.attach(self.device_combo, 1, row, 1, 1)
 
+    def _build_npu_fallback_row(self, setup, row):
+        """The NPU's fallback tickbox at *row* of the fold, shown only with
+        the NPU chosen (_show_npu_fallback)."""
+        check = Gtk.CheckButton(label=tr("If the NPU fails, use the processor"))
+        check.set_active(bool(self.config.get("npu_fallback", True)))
+        check.set_tooltip_text(tr(
+            "Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
+            "from the processor, which keeps Parakeet for the rest of the session.\n"
+            "Off: Parakeet's encoder is never loaded on the processor. A dictation in the\n"
+            "few seconds before Parakeet is on the NPU, or one the NPU fails, isn't\n"
+            "typed: TuxTalk keeps the recording and hears it again once the NPU works."))
+        check.connect("toggled", lambda c: self.update_config("npu_fallback", c.get_active()))
+        self.npu_fallback = described(check, tr(
+            "A dictation the NPU can't finish is typed from the processor. Off, Parakeet "
+            "stays off the processor: dictations wait for the NPU and are kept to try again."))
+        # The window's show_all() passes over the row and what's in it, so its
+        # contents are shown here and the row alone by _show_npu_fallback.
+        self.npu_fallback.foreach(lambda child: child.show_all())
+        self.npu_fallback.set_no_show_all(True)
+        setup.attach(self.npu_fallback, 0, row, 2, 1)
+
+    def _show_npu_fallback(self):
+        """Show the NPU's fallback tickbox while the Device dropdown shows the NPU."""
+        self.npu_fallback.set_visible(self.device_combo.get_active_id() == "npu")
+
     def _card_device(self):
         """The device the Graphics card row lists cards for: the one the
         Device dropdown shows, but none for Parakeet on CUDA, which runs on
@@ -356,6 +389,7 @@ class SpeechSection(Tab):
         model = self.selected_model()
         self._relabel_cuda_option(model)
         self.graphics_card.follow_device(self._card_device())
+        self._show_npu_fallback()
         self.language.show_list_button()
         self._update_recommended_row(model)
         from . import language_limit
@@ -706,6 +740,15 @@ class SpeechSection(Tab):
                                  "speed check). Also runs Parakeet on the graphics chip").format(
                                      size=ENGINE_SIZE_TEXT)
 
+        # Intel's NPU (npu_runtime.py), where this computer has one: Parakeet
+        # only, several times faster than the processor.
+        if npu_runtime.is_offered() or self.config["device"] == "npu":
+            combo.append("npu", device_label("npu", self.config.get("model"), self._cuda_ready))
+            tooltip += "\n" + tr("• NPU (Intel AI Boost): runs Parakeet several times faster "
+                                 "than the processor and leaves the processor free, for a "
+                                 "{size} download (one-time). Only Parakeet can use it").format(
+                                     size=npu_runtime.DOWNLOAD_SIZE_TEXT)
+
         combo.set_active_id(self.config["device"])
         combo.set_tooltip_text(tooltip)
 
@@ -740,7 +783,8 @@ class SpeechSection(Tab):
         """Switching to Vulkan downloads what it needs and checks it is
         actually faster than the processor before keeping it. CUDA without
         its files offers the download, and CUDA with Parakeet asks for a
-        Whisper model. Any other device is simply chosen."""
+        Whisper model. The NPU needs its download. Any other device is
+        simply chosen."""
         device = combo.get_active_id()
         if device is None:
             return
@@ -751,6 +795,8 @@ class SpeechSection(Tab):
             then = self._finish_cuda_for_parakeet
         elif device == "vulkan" and self._device_before != "vulkan":
             then = self._finish_switch_to_vulkan
+        elif device == "npu" and self._device_before != "npu":
+            then = self._finish_switch_to_npu
         else:
             self.update_config("device", device)
             self._device_before = device
@@ -768,6 +814,47 @@ class SpeechSection(Tab):
         else:
             self.set_choice("device", self._device_before)
         return False        # run once
+
+    def _finish_switch_to_npu(self):
+        """Keep the NPU once its files are here, otherwise put the dropdown back."""
+        if self._set_up_npu():
+            self.update_config("device", "npu")
+            self._device_before = "npu"
+        else:
+            self.set_choice("device", self._device_before)
+        return False        # run once
+
+    def _set_up_npu(self):
+        """Ask, then download the NPU's files with a progress bar, unless
+        they're here. True if TuxTalk should use the NPU. Without the distro's
+        Level Zero loader no download helps, and the user is told what to
+        install."""
+        if not npu_runtime.has_level_zero():
+            show_message(self.window, Gtk.MessageType.WARNING, tr("The NPU needs Level Zero"),
+                         tr("TuxTalk reaches the NPU through Level Zero, which isn't installed. "
+                            "Install your distribution's package for it (Fedora: "
+                            "oneapi-level-zero; Ubuntu and Debian: libze1; Arch: "
+                            "level-zero-loader), then choose the NPU again."))
+            return False
+        if npu_runtime.is_installed():
+            return True
+        if show_message(
+                self.window, Gtk.MessageType.QUESTION, tr("Download the NPU's files?"),
+                tr("Parakeet runs on the NPU with Intel's OpenVINO and the NPU's driver and "
+                   "compiler, a one-time download of about {size}.\n\nThe first time, "
+                   "Parakeet is compiled for the NPU, which takes a minute or two; the "
+                   "processor takes your dictations meanwhile.\n\nContinue with download?"
+                   ).format(size=npu_runtime.DOWNLOAD_SIZE_TEXT),
+                buttons=Gtk.ButtonsType.YES_NO) != Gtk.ResponseType.YES:
+            return False
+        with self.win.busy():           # as CUDA's download
+            arrived = run_downloads(
+                self.window, tr("Downloading the NPU's files"),
+                tr("One-time download. Everything runs on this computer."),
+                [DownloadTask(tr("NPU files"), npu_runtime.DOWNLOAD_SIZE_TEXT,
+                              npu_runtime.make_download_func())],
+                arrived=npu_runtime.is_installed)
+        return bool(arrived)
 
     def _finish_switch_to_cuda(self):
         """CUDA picked before its files are downloaded. The dropdown goes back

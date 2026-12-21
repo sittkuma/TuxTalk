@@ -42,9 +42,9 @@ While you talk</b>. Then hold <b>{hold}</b>, say a few sentences, and watch them
 in the box; let go, and the box closes as your text is typed.
 
 ### How it works
-  • It needs the speech model on a graphics card (the TuxTalk menu says where it
-    runs). On the processor the box stays closed, so your typing never waits on it,
-    and a short message says so once.
+  • It needs the speech model on a graphics card or the NPU (the TuxTalk menu says
+    where it runs). On the processor the box stays closed, so your typing never
+    waits on it, and a short message says so once.
   • The box updates about twice a second. If reading it again ever gets slow, the box
     goes away until your next dictation, and if your graphics card is too slow
     for it, until TuxTalk restarts (Restart Service), and a short message says so.

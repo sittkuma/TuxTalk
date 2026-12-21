@@ -174,7 +174,7 @@ def _say_no_display():
 
 
 def _on_graphics_card():
-    """Whether the model runs on a graphics card; the first time it runs on
+    """Whether the model runs on a graphics card or the NPU; the first time it runs on
     the processor, the user is told why the box stays closed. Not while
     it's loading or resting (Power Saving): that's no reason to say so."""
     global _said_processor

@@ -213,7 +213,7 @@ def model_title(model):
 
 
 def engine_status(cfg_model, cfg_device, running=None):
-    """(model id, device text) for what the menus say runs: "GPU (Vulkan)", "CPU".
+    """(model id, device text) for what the menus say runs: "GPU (Vulkan)", "NPU", "CPU".
 
     *running* is (model, device) as reported by the dictation service, or None
     when it hasn't reported (stopped, starting, or an older service). The lines
@@ -221,16 +221,21 @@ def engine_status(cfg_model, cfg_device, running=None):
     the graphics card; when that differs from the setting, the device text
     says why in a few words.
     """
-    names = {'cpu': 'CPU', 'cuda': 'GPU (CUDA)', 'vulkan': 'GPU (Vulkan)'}
+    names = {'cpu': 'CPU', 'cuda': 'GPU (CUDA)', 'vulkan': 'GPU (Vulkan)', 'npu': 'NPU'}
     wanted = str(cfg_device or "cpu").lower()
     if running:
         model, device = running[0], str(running[1]).lower()
     else:
         model, device = cfg_model, effective_device(cfg_model, wanted)
     text = names.get(device, device.upper())
-    if device == "cpu" and wanted in ("cuda", "vulkan"):
+    if device == "cpu" and wanted in ("cuda", "vulkan", "npu"):
         if wanted == "cuda" and is_parakeet(model):
             text += " (" + tr("Parakeet can't use CUDA") + ")"
+        elif wanted == "npu" and not is_parakeet(model):
+            text += " (" + tr("only Parakeet can use the NPU") + ")"
+        elif wanted == "npu" and running:
+            # Compiling for the NPU, or the NPU failed and said so.
+            text += " (" + tr("the NPU isn't ready") + ")"
         elif running:
             text += " (" + tr("{engine} didn't start").format(
                 engine="CUDA" if wanted == "cuda" else "Vulkan") + ")"
@@ -242,6 +247,8 @@ def where_it_runs(device_text):
     processor", "the graphics card (Vulkan)", "the processor (Vulkan didn't start)"."""
     if device_text.startswith("CPU"):
         return tr("the processor") + device_text[len("CPU"):]
+    if device_text.startswith("NPU"):
+        return tr("the NPU")
     return tr("the graphics card") + device_text[len("GPU"):]
 
 
@@ -255,11 +262,13 @@ def engine_line(cfg_model, cfg_device, running=None):
 
 def setup_title(model, device, hw):
     """"Parakeet on your NVIDIA GeForce RTX 4070", "Whisper Small on this
-    computer's processor": a model and device in words. Parakeet on CUDA runs
-    on the processor (parakeet_engine), so it says so. *hw* is None when the
-    hardware couldn't be looked at."""
+    computer's processor": a model and device in words. Parakeet on CUDA and
+    Whisper on the NPU run on the processor (parakeet_engine), so it says
+    so. *hw* is None when the hardware couldn't be looked at."""
     name = model_title(model)
-    if device == "cpu" or (device == "cuda" and model == PARAKEET):
+    if device == "npu" and model == PARAKEET:
+        return tr("{model} on this computer's NPU").format(model=name)
+    if device in ("cpu", "npu") or (device == "cuda" and model == PARAKEET):
         return tr("{model} on this computer's processor").format(model=name)
     card = (hw and hw.gpu_name) or tr("graphics card")
     if device == "cuda":

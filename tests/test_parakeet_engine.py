@@ -183,3 +183,18 @@ def test_parakeet_on_the_processor_runs_a_thread_per_core(monkeypatch):
 
 def test_parakeet_gives_a_long_dictations_memory_back(monkeypatch):
     assert _parakeets_session_options(monkeypatch).enable_cpu_mem_arena is False
+
+
+def test_parakeet_for_the_npu_alone_loads_without_its_processor_encoder(monkeypatch):
+    """onnx-asr has no option for it: for the load, its onnxruntime makes no
+    session of the encoder's file, and is itself again afterwards."""
+    from onnx_asr.models import nemo
+    real = nemo.rt
+    made = []
+    monkeypatch.setattr(real, "InferenceSession", lambda path, *a, **k: made.append(path) or path)
+    with parakeet_engine._encoder_left_out():
+        encoder = nemo.rt.InferenceSession("/model/encoder-model.int8.onnx")
+        decoder = nemo.rt.InferenceSession("/model/decoder_joint-model.int8.onnx")
+    assert isinstance(encoder, parakeet_engine._NoEncoder)
+    assert decoder == "/model/decoder_joint-model.int8.onnx" and made == [decoder]
+    assert nemo.rt is real

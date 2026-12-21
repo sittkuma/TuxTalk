@@ -172,6 +172,24 @@ def test_power_saving_rests_the_model_and_keeps_the_service(monkeypatch, idle_se
     assert shown == []                    # nothing to explain: F8 still works
 
 
+def test_power_saving_leaves_parakeet_on_the_npu_loaded(monkeypatch, idle_service):
+    """Resting it would only make the next dictation load and wake it again,
+    on the processor."""
+    from tuxtalk import parakeet_npu
+    monkeypatch.setattr(live, "config_file_changed", lambda: False)
+    on_npu = parakeet_npu.ParakeetNpuModel(_Engine(), "/model")
+    on_npu._on_npu = True
+    monkeypatch.setattr(engine, "model", on_npu)
+    cfg = _cfg(auto_timeout_enabled=True, auto_timeout_minutes=5)
+    svc = service_tick.ServiceState(cfg)
+    svc.last_activity = 0.0
+    service_tick.tick(cfg, svc)
+    assert engine.model is on_npu
+    on_npu._on_npu = False                # the NPU failed: the processor has it
+    service_tick.tick(cfg, svc)
+    assert engine.model is None
+
+
 def test_power_saving_waits_for_a_transcription_still_running(monkeypatch, idle_service):
     """Codex review of 0.17: the idle clock starts when the key comes up, so a
     long transcription or Type at pause chunks still typing could outlast a

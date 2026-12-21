@@ -84,14 +84,23 @@ a ~ or something like ^[[19~ before the words:
     really faster than your processor before it switches.
   • <b>CUDA (NVIDIA)</b>: NVIDIA only, for the Whisper models, a ~{CUDA_SIZE_TEXT} download.
     Parakeet can't use it.
+  • <b>NPU (Intel AI Boost)</b>: the AI engine in Intel's Core Ultra processors, a
+    {NPU_SIZE_TEXT} download, for Parakeet only. It's several times faster than the
+    processor, and leaves the processor free. The first start compiles Parakeet for
+    the NPU, a minute or two while the processor takes your dictations; after that
+    it's ready in seconds. It needs your distribution's Level Zero package (Fedora:
+    oneapi-level-zero; Ubuntu and Debian: libze1; Arch: level-zero-loader), and
+    isn't offered in the Flatpak, which can't reach the NPU.
   • If the graphics card can't start, TuxTalk uses the processor instead, and the
     menu's line says so, for example "Parakeet on the processor (Vulkan didn't start)".
     When the card is only out of memory (a game or another AI model is using it), TuxTalk
     tries it again the next time it loads the speech model: close what uses it, then
     choose Restart Service. If nothing else uses the card, pick a smaller model.
+    On the NPU the line says "(the NPU isn't ready)" while Parakeet is compiled for it.
   • <b>Power Saving</b> (on by default on laptops): after 5 minutes without dictating,
     TuxTalk lets the speech model rest. Your keys keep working; the first dictation
     after a break takes a few seconds longer. Preferences → Dictation → Start-up and power.
+    Parakeet on the NPU stays loaded: the NPU sits idle between dictations.
 
 ### Performance presets (TuxTalk menu → Performance)
   • <b>Recommended for this computer:</b> the setup TuxTalk picks for your graphics
@@ -124,6 +133,14 @@ again there. The log is {log_path}.{kde_notice}
     Text → Fine-tuning → AI model) leaves Parakeet more room. If it keeps
     happening, please <a href="{REPORT_LINK}">report it</a>: the log says why the
     graphics card refused.
+  • <b>"Couldn't use the NPU":</b> Parakeet runs on the processor instead, and Restart
+    Service tries the NPU again. The NPU's compiler needs firmware about as new as
+    TuxTalk's NPU driver ({NPU_DRIVER}): if the log says MAPPED_INFERENCE_VERSION is
+    not compatible, update your distribution's linux-firmware package.
+    With <b>If the NPU fails, use the processor</b> off (Preferences → Dictation →
+    Change model or device), Parakeet's encoder is never loaded on the processor: a
+    dictation the NPU fails, or one in the seconds before Parakeet is on the NPU, isn't
+    typed, and TuxTalk keeps the recording to hear again.
   • <b>"Transcription failed":</b> when the speech engine itself failed, TuxTalk keeps
     the recording (up to three), and the notice says so. Once the engine works again,
     after Restart Service or your next dictation, it hears it again while you're not

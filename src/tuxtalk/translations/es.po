@@ -4458,15 +4458,11 @@ msgstr "Ahorrar energía cuando no dictas durante un rato"
 msgid ""
 "Saves battery on a laptop: after the minutes below without dictating, the\n"
 "speech model lets go of the processor and the graphics card. Your keys keep\n"
-"working, and the next dictation loads it again.\n"
+"working, and the next dictation loads it again. Parakeet on the NPU stays\n"
+"loaded: the NPU sits idle while it waits.\n"
 "\n"
 "On by default on laptops, off on desktop computers."
-msgstr ""
-"Ahorra batería en un portátil: tras los minutos de abajo sin dictar, el\n"
-"modelo de voz libera el procesador y la tarjeta gráfica. Tus teclas siguen\n"
-"funcionando, y el siguiente dictado lo vuelve a cargar.\n"
-"\n"
-"Activado por defecto en portátiles, desactivado en ordenadores de sobremesa."
+msgstr "Ahorra batería en un portátil: tras los minutos de abajo sin dictar, el\nmodelo de voz libera el procesador y la tarjeta gráfica. Tus teclas siguen\nfuncionando, y el siguiente dictado lo vuelve a cargar. Parakeet en la NPU se queda\ncargado: la NPU descansa mientras espera.\n\nActivado por defecto en portátiles, desactivado en ordenadores de sobremesa."
 
 #: prefs_dictation.py
 msgid "Lets the processor and graphics card rest after a while without dictating. On by default on laptops."
@@ -10946,3 +10942,113 @@ msgstr "la prueba de velocidad falló (código {code})"
 #: window_actions.py
 msgid "Nothing was done."
 msgstr "No se hizo nada."
+
+#: npu_runtime.py
+msgid "the NPU's files"
+msgstr "los archivos de la NPU"
+
+#: npu_runtime.py
+msgid "Downloading the NPU's files..."
+msgstr "Descargando los archivos de la NPU..."
+
+#: engine.py
+msgid "Couldn't use the NPU"
+msgstr "No se pudo usar la NPU"
+
+#: engine.py
+msgid "TuxTalk is using the processor for now. Choose Restart Service in the TuxTalk menu to try the NPU again."
+msgstr "TuxTalk usa el procesador por ahora. Elige Reiniciar el servicio en el menú de TuxTalk para volver a probar la NPU."
+
+#: recommend.py
+msgid "the NPU"
+msgstr "la NPU"
+
+#: recommend.py
+msgid "{model} on this computer's NPU"
+msgstr "{model} en la NPU de este ordenador"
+
+#: recommend.py
+msgid "only Parakeet can use the NPU"
+msgstr "solo Parakeet puede usar la NPU"
+
+#: recommend.py
+msgid "the NPU isn't ready"
+msgstr "la NPU no está lista"
+
+#: prefs_speech.py
+msgid "Only Parakeet can use the NPU, so this model runs on the processor."
+msgstr "Solo Parakeet puede usar la NPU, así que este modelo funciona en el procesador."
+
+#: prefs_speech.py
+msgid "NPU (Intel, Parakeet only)"
+msgstr "NPU (Intel, solo Parakeet)"
+
+#: prefs_speech.py
+msgid "NPU (Intel, Parakeet only, {size} download)"
+msgstr "NPU (Intel, solo Parakeet, descarga de {size})"
+
+#: prefs_speech.py
+msgid "• NPU (Intel AI Boost): runs Parakeet several times faster than the processor and leaves the processor free, for a {size} download (one-time). Only Parakeet can use it"
+msgstr "• NPU (Intel AI Boost): ejecuta Parakeet varias veces más rápido que el procesador, y deja libre el procesador, por una descarga de {size} (una sola vez). Solo Parakeet puede usarla"
+
+#: prefs_speech.py
+msgid "The NPU needs Level Zero"
+msgstr "La NPU necesita Level Zero"
+
+#: prefs_speech.py
+msgid "TuxTalk reaches the NPU through Level Zero, which isn't installed. Install your distribution's package for it (Fedora: oneapi-level-zero; Ubuntu and Debian: libze1; Arch: level-zero-loader), then choose the NPU again."
+msgstr "TuxTalk llega a la NPU a través de Level Zero, que no está instalado. Instala el paquete de tu distribución para él (Fedora: oneapi-level-zero; Ubuntu y Debian: libze1; Arch: level-zero-loader) y vuelve a elegir la NPU."
+
+#: prefs_speech.py
+msgid "Download the NPU's files?"
+msgstr "¿Descargar los archivos de la NPU?"
+
+#: prefs_speech.py
+msgid "Downloading the NPU's files"
+msgstr "Descargando los archivos de la NPU"
+
+#: prefs_speech.py
+msgid ""
+"Parakeet runs on the NPU with Intel's OpenVINO and the NPU's driver and compiler, a one-time download of about {size}.\n"
+"\n"
+"The first time, Parakeet is compiled for the NPU, which takes a minute or two; the processor takes your dictations meanwhile.\n"
+"\n"
+"Continue with download?"
+msgstr "Parakeet funciona en la NPU con OpenVINO de Intel y el controlador y el compilador de la NPU, una descarga única de unos {size}.\n\nLa primera vez, Parakeet se compila para la NPU, lo que tarda un minuto o dos; mientras tanto el procesador se encarga de tus dictados.\n\n¿Continuar con la descarga?"
+
+#: prefs_speech.py
+msgid "NPU files"
+msgstr "Archivos de la NPU"
+
+#: prefs_speech.py
+msgid "If the NPU fails, use the processor"
+msgstr "Si la NPU falla, usar el procesador"
+
+#: prefs_speech.py
+msgid "A dictation the NPU can't finish is typed from the processor. Off, Parakeet stays off the processor: dictations wait for the NPU and are kept to try again."
+msgstr "Un dictado que la NPU no puede terminar se escribe desde el procesador. Desactivado, Parakeet no usa el procesador: los dictados esperan a la NPU y se guardan para volver a intentarlo."
+
+#: prefs_speech.py
+msgid ""
+"Once Parakeet runs on the NPU, a dictation the NPU can't finish is typed\n"
+"from the processor, which keeps Parakeet for the rest of the session.\n"
+"Off: Parakeet's encoder is never loaded on the processor. A dictation in the\n"
+"few seconds before Parakeet is on the NPU, or one the NPU fails, isn't\n"
+"typed: TuxTalk keeps the recording and hears it again once the NPU works."
+msgstr "Cuando Parakeet ya funciona en la NPU, un dictado que la NPU no puede terminar se\nescribe desde el procesador, que se queda con Parakeet el resto de la sesión.\nDesactivado: el codificador de Parakeet nunca se carga en el procesador. Un dictado\nen los pocos segundos antes de que Parakeet esté en la NPU, o uno en el que falla la\nNPU, no se escribe: TuxTalk guarda la grabación y la vuelve a oír cuando la NPU\nfuncione."
+
+#: parakeet_npu.py
+msgid "Parakeet failed on the NPU. If it keeps happening, choose Restart Service in the TuxTalk menu."
+msgstr "Parakeet falló en la NPU. Si sigue pasando, elige Reiniciar el servicio en el menú de TuxTalk."
+
+#: parakeet_npu.py
+msgid "Parakeet couldn't start on the NPU. Choose Restart Service in the TuxTalk menu."
+msgstr "Parakeet no pudo arrancar en la NPU. Elige Reiniciar el servicio en el menú de TuxTalk."
+
+#: parakeet_npu.py
+msgid "Parakeet isn't on the NPU yet. Dictate again in a few seconds."
+msgstr "Parakeet aún no está en la NPU. Vuelve a dictar en unos segundos."
+
+#: engine.py
+msgid "Parakeet isn't loaded on the processor, as set in Preferences. Choose Restart Service in the TuxTalk menu to try the NPU again."
+msgstr "Parakeet no está cargado en el procesador, como se ajustó en Preferencias. Elige Reiniciar el servicio en el menú de TuxTalk para volver a probar la NPU."

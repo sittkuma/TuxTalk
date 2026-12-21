@@ -67,6 +67,9 @@ ARCH_PACKAGE = {
 # Imported only by a feature that isn't offered yet, so no package needs it:
 # the wake word's spotters (wake_words.OFFERED).
 NOT_OFFERED = {"sherpa_onnx"}
+# Downloaded at runtime into TuxTalk's data folder, like the CUDA libraries:
+# OpenVINO for Parakeet on the NPU (npu_runtime).
+DOWNLOADED = {"openvino"}
 
 # The Arch package for each program TuxTalk runs and can't work without:
 # Fix Typing and every other root step go through pkexec, and pasting on
@@ -207,7 +210,7 @@ def test_tuxtalk_package_is_this_version():
 
 
 def test_every_dependency_tuxtalk_imports_has_its_arch_package():
-    wanted = main_dependencies() | third_party_imports() - NOT_OFFERED
+    wanted = main_dependencies() | third_party_imports() - NOT_OFFERED - DOWNLOADED
     assert wanted <= ARCH_PACKAGE.keys(), sorted(wanted - ARCH_PACKAGE.keys())
     depends = set(pkgbuild_values(TUXTALK / "PKGBUILD", "depends")["depends"])
     assert {ARCH_PACKAGE[name] for name in wanted} <= depends

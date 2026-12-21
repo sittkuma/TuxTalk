@@ -28,6 +28,7 @@ from . import ai_download, config, help_outline
 from .dictation_keys import CTRL_SPACE
 from .cuda_download import DOWNLOAD_SIZE_TEXT as CUDA_SIZE_TEXT
 from .i18n import help_tr, tr
+from .npu_runtime import DOWNLOAD_SIZE_TEXT as NPU_SIZE_TEXT, DRIVER_VERSION as NPU_DRIVER
 from .whisper_vulkan import ENGINE_SIZE_TEXT
 
 # Where the Help window's feedback link goes; the Setup Complete screen
@@ -272,7 +273,8 @@ def _values():
             "cfg_dir": f["cfg_dir"], "cache_dir": f["cache_dir"],
             "FEEDBACK_URL": FEEDBACK_URL, "ISSUES_URL": ISSUES_URL, "REPORT_LINK": REPORT_LINK,
             "ENGINE_SIZE_TEXT": ENGINE_SIZE_TEXT,
-            "CUDA_SIZE_TEXT": CUDA_SIZE_TEXT, **_ai_values(), **examples(), **_tour_values()}
+            "CUDA_SIZE_TEXT": CUDA_SIZE_TEXT, "NPU_SIZE_TEXT": NPU_SIZE_TEXT,
+            "NPU_DRIVER": NPU_DRIVER, **_ai_values(), **examples(), **_tour_values()}
 
 
 def _typing_para(is_flatpak):

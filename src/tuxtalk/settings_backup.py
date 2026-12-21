@@ -26,7 +26,7 @@ import zipfile
 import zlib
 from dataclasses import dataclass
 
-from . import config, stats
+from . import config, npu_runtime, stats
 from .i18n import tr
 from .logger import setup_logger
 from .plain_words import clock_said, date_said
@@ -49,7 +49,7 @@ _OPTIONAL = (_COMMANDS, _WORDS)
 _OPTIONAL_WORDS = {_COMMANDS: tr("snippets and voice commands"), _WORDS: tr("Your Words")}
 _COPY_NAME = re.compile(r"^settings-(\d{8}-\d{6})\.zip$")
 _DEVICE_LINE = re.compile(r'^device\s*=.*$', re.MULTILINE)
-_DEVICE_NAMES = {"cuda": "CUDA", "vulkan": "Vulkan"}
+_DEVICE_NAMES = {"cuda": "CUDA", "vulkan": "Vulkan", "npu": "NPU"}
 # Largest member read from a backup. Real ones are a few kilobytes; the cap
 # keeps a damaged or crafted zip from filling memory while Preferences waits.
 _MAX_MEMBER_BYTES = 4 * 1024 * 1024
@@ -311,6 +311,8 @@ def _lacks(device):
     if device == "vulkan":
         from . import whisper_vulkan
         return None if whisper_vulkan.is_offered() else no_card
+    if device == "npu":
+        return None if npu_runtime.is_offered() else no_card
     return None
 
 

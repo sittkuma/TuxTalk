@@ -46,3 +46,6 @@ def test_the_setup_line_names_the_model_and_where_it_runs():
     assert setup_title("medium", "cuda", card) == "Whisper Medium on your NVIDIA GeForce RTX 4070 (CUDA)"
     # Parakeet can't use CUDA: it runs on the processor, and the line says so.
     assert setup_title("parakeet-v3", "cuda", card) == "Parakeet on this computer's processor"
+    assert setup_title("parakeet-v3", "npu", card) == "Parakeet on this computer's NPU"
+    # Only Parakeet can use the NPU.
+    assert setup_title("small", "npu", card) == "Whisper Small on this computer's processor"

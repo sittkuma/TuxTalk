@@ -1,7 +1,7 @@
 """The dictation service's speech model: loading it (build), falling back
 to another one when it can't be, resting it for Power Saving and waking it
 again, and turning a recording into text (transcribe) on the processor,
-CUDA or the graphics card through Vulkan.
+CUDA or the graphics card through Vulkan, or Parakeet on Intel's NPU.
 
 Every engine takes 16 kHz mono (SAMPLE_RATE); recordings are resampled to
 it."""
@@ -9,15 +9,17 @@ import sys
 import threading
 import time
 
-from . import cuda_helper, gtk_loop, hallucinations, silence, tray_link, whisper_vulkan
+from . import cuda_helper, gtk_loop, hallucinations, npu_runtime, silence, tray_link
+from . import whisper_vulkan
 from . import live_settings as live
 from . import notify as notify_module
 from .config import Settings, load_config
 from .i18n import tr
 from .settings_schema import VALID_MODELS
 from .logger import is_quiet, setup_logger
-from .parakeet_engine import PARAKEET_MODEL, ParakeetModel, keep_to, steer
+from .parakeet_engine import PARAKEET_MODEL, ParakeetModel, cached_model_dir, keep_to, steer
 from .parakeet_gpu import ParakeetGpuModel
+from .parakeet_npu import ParakeetNpuModel
 
 logger = setup_logger(__name__)
 
@@ -60,7 +62,7 @@ def transcribe(audio_f32, language: str | None) -> str | None:
     language, limit_to = language_limit.language_and_limit(language, live.auto_languages)
     if isinstance(engine, whisper_vulkan.VulkanWhisperModel):
         return _transcribe_vulkan(engine, audio_f32, language, limit_to, words_prompt, started)
-    if isinstance(engine, (ParakeetModel, ParakeetGpuModel)):
+    if isinstance(engine, (ParakeetModel, ParakeetGpuModel, ParakeetNpuModel)):
         return _transcribe_parakeet(engine, audio_f32, started,
                                     language_limit.possible_languages(live.settings, language))
     return _transcribe_whisper(engine, audio_f32, language, limit_to, words_prompt, started)
@@ -114,7 +116,8 @@ def _transcribe_parakeet(engine, audio_f32, started, languages):
     steer(engine, live.words)
     keep_to(engine, languages)
     raw = engine.recognize(audio_f32)
-    where = " on GPU" if isinstance(engine, ParakeetGpuModel) else ""
+    where = (" on GPU" if isinstance(engine, ParakeetGpuModel)
+             else " on NPU" if isinstance(engine, ParakeetNpuModel) and engine.on_npu else "")
     logger.info(f"TIMING: Transcription completed in {time.time() - started:.2f}s "
                 f"(Parakeet{where})")
     logger.info(f"Raw transcription (Parakeet): {live.loggable(raw)}")
@@ -201,9 +204,9 @@ def rest(minutes):
 
 
 def is_parakeet() -> bool:
-    """Whether the speech model loaded is Parakeet, on the processor or the
-    graphics card."""
-    return isinstance(model, (ParakeetModel, ParakeetGpuModel))
+    """Whether the speech model loaded is Parakeet, on the processor, the
+    graphics card or the NPU."""
+    return isinstance(model, (ParakeetModel, ParakeetGpuModel, ParakeetNpuModel))
 
 
 def wake(fresh: bool = False):
@@ -443,11 +446,12 @@ def _build_parakeet_gpu_model(settings: Settings):
     return None
 
 
-# What the service really loaded, as (model, device) with device "cpu", "cuda" or
-# "vulkan". It can differ from the settings: Vulkan or CUDA falls back to the
-# processor, Parakeet can't use CUDA, a missing model is swapped for one that's
-# downloaded. The tray and the GNOME menu show this rather than the settings,
-# which could say "GPU (Vulkan)" while the processor does the work.
+# What the service really loaded, as (model, device) with device "cpu", "cuda",
+# "vulkan" or "npu". It can differ from the settings: Vulkan or CUDA falls back
+# to the processor, Parakeet can't use CUDA, only Parakeet uses the NPU and only
+# once it's compiled there, a missing model is swapped for one that's downloaded.
+# The tray and the GNOME menu show this rather than the settings, which could
+# say "GPU (Vulkan)" while the processor does the work.
 _running_engine = None
 
 def _record_engine(model, device):
@@ -473,9 +477,17 @@ def processor_took_over():
         threading.Thread(target=notify_tray, name="tell-tray-processor", daemon=True).start()
 
 
+def stays_loaded() -> bool:
+    """Whether Power Saving leaves the model loaded: Parakeet on the NPU. The
+    NPU sits idle between dictations, and loading Parakeet again after a rest
+    would cost the processor the work Power Saving is there to save. It goes
+    when dictation is switched off, with the service."""
+    return isinstance(model, ParakeetNpuModel) and model.on_npu
+
+
 def on_graphics_card() -> bool:
     """Whether a model is loaded, not resting (Power Saving), and runs on a
-    graphics card now (see _running_engine)."""
+    graphics card, or the NPU, now (see _running_engine)."""
     return model is not None and _running_engine is not None and _running_engine[1] != "cpu"
 
 
@@ -487,9 +499,81 @@ def notify_tray():
                    what="tell the tray which engine is running")
 
 
+def _parakeet_on_npu(settings: Settings) -> bool:
+    """Whether *settings* run Parakeet on the NPU (parakeet_npu.py): set to,
+    with the NPU's files downloaded. Without them that's quiet, as for
+    Vulkan's (_build_parakeet_gpu_model): choosing the NPU again in
+    Preferences downloads them."""
+    from .parakeet_engine import is_parakeet    # this module's is_parakeet asks the loaded model
+    if settings.device.lower() != "npu" or not is_parakeet(settings.model):
+        return False
+    if npu_runtime.is_installed():
+        return True
+    logger.info("The NPU's files aren't downloaded; Parakeet runs on the processor")
+    return False
+
+
+def _loaded(settings: Settings, loaded, where, to_npu):
+    """*loaded*, noted as running on *where*. With *to_npu*, Parakeet starts
+    moving to the NPU (parakeet_npu.py): on the processor until then, or,
+    with *where* "npu" (the npu_fallback setting off), loaded without the
+    processor's encoder and running nowhere until the NPU has it."""
+    if not to_npu:
+        logger.info(f"Model loaded: {settings.model} on {where}")
+        _record_engine(settings.model, where)
+        return loaded
+    on_processor = where != "npu"
+    if on_processor:
+        _record_engine(settings.model, "cpu")
+    logger.info(f"Model loaded: {settings.model} "
+                f"{'on cpu' if on_processor else 'without its processor encoder'}, "
+                "moving to the NPU")
+    on_npu = ParakeetNpuModel(loaded, cached_model_dir(), fallback=_npu_fallback,
+                              on_processor=on_processor)
+    on_npu.move_to_npu(on_ready=_npu_took_over, on_lost=_npu_lost)
+    return on_npu
+
+
+def _where_to_load(settings: Settings, to_npu) -> str:
+    """Where build loads the model after the graphics route: "cuda", "cpu",
+    or "npu" for Parakeet loaded without its processor encoder, to run on the
+    NPU alone (*to_npu*, the npu_fallback setting off). Parakeet gets here
+    only for the processor or the NPU, whatever the saved device says."""
+    from .parakeet_engine import is_parakeet    # this module's is_parakeet asks the loaded model
+    if settings.device.lower() == "cuda" and not is_parakeet(settings.model):
+        return "cuda"
+    return "npu" if to_npu and not settings.npu_fallback else "cpu"
+
+
+def _npu_fallback() -> bool:
+    """The npu_fallback setting as it is now: Preferences can change it."""
+    return getattr(live.settings, "npu_fallback", True)
+
+
+def _npu_took_over():
+    """Parakeet's encoder is on the NPU now: the menus say so."""
+    _record_engine(PARAKEET_MODEL, "npu")
+    threading.Thread(target=notify_tray, name="tell-tray-npu", daemon=True).start()
+
+
+def _npu_lost():
+    """The NPU couldn't take Parakeet, or a dictation failed on it and the
+    processor took Parakeet, as the npu_fallback setting allows."""
+    if not _npu_fallback():
+        notify_module.notify(tr("Couldn't use the NPU"),
+                             tr("Parakeet isn't loaded on the processor, as set in Preferences. "
+                                "Choose Restart Service in the TuxTalk menu to try the NPU "
+                                "again."))
+        return
+    processor_took_over()
+    notify_module.notify(tr("Couldn't use the NPU"),
+                         tr("TuxTalk is using the processor for now. Choose Restart Service "
+                            "in the TuxTalk menu to try the NPU again."))
+
+
 def build(settings: Settings):
     """Load the speech model on the configured device, falling back to the
-    processor when the graphics card can't be used."""
+    processor when the graphics card or the NPU can't be used."""
     from .model_helper import BrokenModelFiles, download_model_with_progress, out_of_memory
     from .parakeet_engine import is_parakeet
 
@@ -505,10 +589,9 @@ def build(settings: Settings):
         settings = Settings(**{**vars(settings), "device": "cpu"})
     settings = _without_missing_cuda(settings)
 
-    # Parakeet gets here only on the processor (the graphics route returned
-    # above), whatever the saved device says.
-    on_cuda = settings.device.lower() == "cuda" and not is_parakeet(settings.model)
-    where = "cuda" if on_cuda else "cpu"
+    to_npu = _parakeet_on_npu(settings)
+    where = _where_to_load(settings, to_npu)
+    on_cuda = where == "cuda"
     try:
         model = download_model_with_progress(
             settings.model,
@@ -520,9 +603,7 @@ def build(settings: Settings):
         if model is None:
             raise ModelUnavailable(
                 f"The {settings.model} model was not downloaded (cancelled or failed)")
-        logger.info(f"Model loaded: {settings.model} on {where}")
-        _record_engine(settings.model, where)
-        return model
+        return _loaded(settings, model, where, to_npu)
     except BrokenModelFiles as e:
         raise ModelWontLoad(str(e)) from e
     except ModelUnavailable:

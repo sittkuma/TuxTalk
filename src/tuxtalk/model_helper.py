@@ -64,12 +64,13 @@ def _files_to_download(repo_id):
 def load_model(model_name, device="cpu", compute_type="int8", device_index=0):
     """Load an already-downloaded model, Whisper or Parakeet.
 
-    Parakeet loads here only for the processor (on the graphics card it is
-    parakeet_gpu's), so *device*, *compute_type* and *device_index* (which
+    Parakeet loads here for the processor (on the graphics card it is
+    parakeet_gpu's), and with *device* "npu" without its encoder, for the NPU
+    only (engine._parakeet_on_npu). *compute_type* and *device_index* (which
     CUDA card, graphics_cards.cuda_index) only apply to Whisper.
     """
     if is_parakeet(model_name):
-        return load_parakeet_model()
+        return load_parakeet_model(encoder=device != "npu")
     return whisper_model(model_name, device=device, compute_type=compute_type,
                          device_index=device_index)
 
