@@ -23,6 +23,11 @@ from tuxtalk import engine
     ("small", "cpu", None, ("small", "CPU")),
     ("large-v3", "vulkan", None, ("large-v3", "GPU (Vulkan)")),   # not reported yet: the setting
     ("medium", "cuda", ("small", "cuda"), ("small", "GPU (CUDA)")),  # model fallback shows
+    ("parakeet-v3", "npu", ("parakeet-v3", "npu"), ("parakeet-v3", "NPU")),
+    # Compiling for the NPU, or the NPU failed.
+    ("parakeet-v3", "npu", ("parakeet-v3", "cpu"), ("parakeet-v3", "CPU (the NPU isn't ready)")),
+    ("small", "npu", None, ("small", "CPU (only Parakeet can use the NPU)")),
+    ("small", "npu", ("small", "cpu"), ("small", "CPU (only Parakeet can use the NPU)")),
 ])
 def test_status_lines(cfg_model, cfg_device, running, expected):
     assert engine_status(cfg_model, cfg_device, running) == expected
@@ -303,6 +308,8 @@ def test_the_tray_is_told_what_was_loaded(monkeypatch):
     ("parakeet-v3", "vulkan", ("parakeet-v3", "cpu"), "Parakeet on the processor (Vulkan didn't start)"),
     ("small", "cpu", None, "Whisper Small on the processor"),
     ("large-v3", "cuda", ("large-v3", "cuda"), "Whisper Large-v3 on the graphics card (CUDA)"),
+    ("parakeet-v3", "npu", ("parakeet-v3", "npu"), "Parakeet on the NPU"),
+    ("parakeet-v3", "npu", ("parakeet-v3", "cpu"), "Parakeet on the processor (the NPU isn't ready)"),
 ])
 def test_the_menus_say_what_runs_in_one_line(cfg_model, cfg_device, running, expected):
     """"Active Model" and "Device" were two lines; one sentence says both."""

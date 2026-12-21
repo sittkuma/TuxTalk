@@ -10946,3 +10946,80 @@ msgstr "la prueba de velocidad falló (código {code})"
 #: window_actions.py
 msgid "Nothing was done."
 msgstr "No se hizo nada."
+
+#: npu_runtime.py
+msgid "the NPU's files"
+msgstr "los archivos de la NPU"
+
+#: npu_runtime.py
+msgid "Downloading the NPU's files..."
+msgstr "Descargando los archivos de la NPU..."
+
+#: engine.py
+msgid "Couldn't use the NPU"
+msgstr "No se pudo usar la NPU"
+
+#: engine.py
+msgid "TuxTalk is using the processor for now. Choose Restart Service in the TuxTalk menu to try the NPU again."
+msgstr "TuxTalk usa el procesador por ahora. Elige Reiniciar el servicio en el menú de TuxTalk para volver a probar la NPU."
+
+#: recommend.py
+msgid "the NPU"
+msgstr "la NPU"
+
+#: recommend.py
+msgid "{model} on this computer's NPU"
+msgstr "{model} en la NPU de este ordenador"
+
+#: recommend.py
+msgid "only Parakeet can use the NPU"
+msgstr "solo Parakeet puede usar la NPU"
+
+#: recommend.py
+msgid "the NPU isn't ready"
+msgstr "la NPU no está lista"
+
+#: prefs_speech.py
+msgid "Only Parakeet can use the NPU, so this model runs on the processor."
+msgstr "Solo Parakeet puede usar la NPU, así que este modelo funciona en el procesador."
+
+#: prefs_speech.py
+msgid "NPU (Intel, Parakeet only)"
+msgstr "NPU (Intel, solo Parakeet)"
+
+#: prefs_speech.py
+msgid "NPU (Intel, Parakeet only, {size} download)"
+msgstr "NPU (Intel, solo Parakeet, descarga de {size})"
+
+#: prefs_speech.py
+msgid "• NPU (Intel AI Boost): runs Parakeet several times faster than the processor and leaves the processor free, for a {size} download (one-time). Only Parakeet can use it"
+msgstr "• NPU (Intel AI Boost): ejecuta Parakeet varias veces más rápido que el procesador, y deja libre el procesador, por una descarga de {size} (una sola vez). Solo Parakeet puede usarla"
+
+#: prefs_speech.py
+msgid "The NPU needs Level Zero"
+msgstr "La NPU necesita Level Zero"
+
+#: prefs_speech.py
+msgid "TuxTalk reaches the NPU through Level Zero, which isn't installed. Install your distribution's package for it (Fedora: oneapi-level-zero; Ubuntu and Debian: libze1; Arch: level-zero-loader), then choose the NPU again."
+msgstr "TuxTalk llega a la NPU a través de Level Zero, que no está instalado. Instala el paquete de tu distribución para él (Fedora: oneapi-level-zero; Ubuntu y Debian: libze1; Arch: level-zero-loader) y vuelve a elegir la NPU."
+
+#: prefs_speech.py
+msgid "Download the NPU's files?"
+msgstr "¿Descargar los archivos de la NPU?"
+
+#: prefs_speech.py
+msgid "Downloading the NPU's files"
+msgstr "Descargando los archivos de la NPU"
+
+#: prefs_speech.py
+msgid ""
+"Parakeet runs on the NPU with Intel's OpenVINO and the NPU's driver and compiler, a one-time download of about {size}.\n"
+"\n"
+"The first time, Parakeet is compiled for the NPU, which takes a minute or two; the processor takes your dictations meanwhile.\n"
+"\n"
+"Continue with download?"
+msgstr "Parakeet funciona en la NPU con OpenVINO de Intel y el controlador y el compilador de la NPU, una descarga única de unos {size}.\n\nLa primera vez, Parakeet se compila para la NPU, lo que tarda un minuto o dos; mientras tanto el procesador se encarga de tus dictados.\n\n¿Continuar con la descarga?"
+
+#: prefs_speech.py
+msgid "NPU files"
+msgstr "Archivos de la NPU"

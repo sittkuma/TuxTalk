@@ -334,6 +334,7 @@ enough interest and I'll make it happen.
 | **Permissions** | First run asks for your admin password once, to set up the hotkey helper and let TuxTalk type into other apps. No restart needed (without systemd it uses the `input` group, and then it does) |
 | **Audio** | Working microphone |
 | **GPU (optional)** | Any NVIDIA, AMD or Intel graphics chip (Vulkan), or CUDA on NVIDIA |
+| **NPU (optional)** | The NPU of an Intel Core Ultra processor (Intel AI Boost), for Parakeet, with your distribution's Level Zero package |
 | **Memory for the AI (optional)** | About 3 GB while it's on, for self-corrections and voice editing (1.5 GB with the smaller model TuxTalk picks on a computer with less than 12 GB) |
 
 ### Uninstalling
@@ -441,6 +442,7 @@ Want your own shortcut, or a script? Run `tuxtalk --toggle` (or `--start`, `--st
 - **Your choice of speech model.** NVIDIA's Parakeet is the default: fast on any processor, for English and 24 European languages. OpenAI's Whisper covers 99 languages, from Tiny up to Large-v3. Not sure which? **What works with what?** in Preferences lays it out.
 - **Two or more languages.** Tell first run you speak another language too, or pick **Two or more languages** under Language in Preferences, and tick the ones you actually speak. Forgot? After a few dictations in another language, TuxTalk asks whether to listen for both. Whisper's auto-detect sticks to those. Parakeet picks the language by itself, but it keeps to their alphabets, so a web address said on its own no longer comes out in Russian letters for someone who speaks English. Speak Russian, Ukrainian, Bulgarian or Greek as well? Tick it too, or what you say in it can come out in Latin letters.
 - **Any graphics card.** NVIDIA, AMD or Intel through Vulkan, a 22 MB download. On NVIDIA you can use CUDA instead. TuxTalk times your graphics chip against your processor first and only uses it if it's really faster. With more than one card, you pick which one.
+- **Intel's NPU.** On an Intel Core Ultra processor, Parakeet can run on its NPU, several times faster than on the processor and with less power. See [Intel NPU](#intel-npu).
 - **See the words while you talk (Labs).** A box by the recording indicator shows what you've said so far, on a graphics card. Or pick Type at pause instead, and each phrase is typed as soon as you pause.
 - **Corrections.** Say "no wait", "scratch that", "I mean" or "actually" and the optional AI fixes it. A separate setting with no AI drops "um", "uh" and stutters. The AI is Qwen3.5-4B, a one-time 2.8 GB download that needs about 3 GB of memory while it's on. On a computer with less than 12 GB of memory TuxTalk picks the smaller Qwen2.5-1.5B instead (1.1 GB, about 1.5 GB of memory, but it makes more mistakes when it rewrites), and Preferences, Text, Fine-tuning lets you pick either. With only the other model downloaded, TuxTalk offers yours once.
 - **Voice commands.** "comma", "period", "new paragraph", "undo last word", "delete last three sentences" and more. See the full list below.
@@ -645,6 +647,20 @@ With more than one graphics card and Device on CUDA or Vulkan, a **Graphics card
 
 </details>
 
+<a name="intel-npu"></a>
+<details>
+<summary><b>Intel NPU</b></summary>
+
+Intel's Core Ultra processors have an NPU, a part made for running AI models (Intel calls it AI Boost). Parakeet can run there: on a Core Ultra X7 358H, 21 seconds of German took 0.48 seconds instead of 2.7 on the processor, word for word the same. It also leaves the processor free, and the NPU is built to run AI models on less power than the processor, which is the point on a laptop. The Whisper models can't use it.
+
+Pick it in Preferences → Dictation → Change model or device → Device → NPU (Intel, Parakeet only). It's offered only on a computer with an NPU. TuxTalk downloads Intel's OpenVINO and the NPU's driver and its compiler (124 MB, once), into its own folder: many distributions ship the driver without the compiler, and nothing runs on the NPU without one. What it needs from your distribution is the Level Zero loader, `oneapi-level-zero` on Fedora, `libze1` on Ubuntu and Debian, `level-zero-loader` on Arch. The kernel's `intel_vpu` driver and the NPU's firmware come with the kernel.
+
+The first time, Parakeet is compiled for the NPU, which takes a minute or two, and the processor takes your dictations meanwhile; the menu says "Parakeet on the processor (the NPU isn't ready)" until it's done. After that it's ready a few seconds after TuxTalk starts. The compiled copy takes about 1.2 GB of disk. The NPU only takes a fixed length of audio, so every dictation is padded to 30 seconds and a longer one goes in 30-second pieces, cut where you pause.
+
+If the NPU fails, Parakeet goes back to the processor and TuxTalk tells you; Restart Service tries the NPU again. The Flatpak can't reach the NPU, so it doesn't offer it.
+
+</details>
+
 <details>
 <summary><b>Settings file</b></summary>
 
@@ -652,7 +668,7 @@ Settings are stored in `~/.config/tuxtalk/config.toml`. To keep a copy, use **Sa
 
 ```toml
 model = "parakeet-v3"     # AI model: parakeet-v3, tiny, base, small, medium, large-v3
-device = "cpu"            # "cpu", "vulkan" (any GPU) or "cuda" (NVIDIA)
+device = "cpu"            # "cpu", "vulkan" (any GPU), "cuda" (NVIDIA) or "npu" (Intel, Parakeet only)
 graphics_card = ""        # With several cards, the one to use by name; "" = automatic
 hotkey = "F8"             # Hold-to-talk key (hold to record, release to stop)
 toggle_hotkey = "F9"      # Tap-to-toggle key (press once start, press again stop)

@@ -8,7 +8,7 @@ import types
 import numpy as np
 import pytest
 
-from tuxtalk import parakeet_npu
+from tuxtalk import config, engine, model_helper, npu_runtime, parakeet_npu
 
 SECOND = parakeet_npu.SAMPLE_RATE
 
@@ -178,3 +178,44 @@ def test_an_npu_that_doesnt_answer_counts_as_failed():
         encoder.run(None, {"audio_signal": np.ones((1, 128, 31), np.float32),
                            "length": np.array([30])})
 
+
+# --- The dictation service -----------------------------------------------------
+
+@pytest.fixture
+def service_loads(monkeypatch, npu):
+    """engine.build with Parakeet "downloaded" and loading as a stand-in,
+    the NPU's files there or not; returns what the service recorded."""
+    monkeypatch.setattr(engine, "_running_engine", None)
+    monkeypatch.setattr("tuxtalk.notify.notify", lambda *a: None)
+    monkeypatch.setattr(engine, "notify_tray", lambda: None)
+    monkeypatch.setattr(engine, "cached_model_dir", lambda: "/model")
+    monkeypatch.setattr(model_helper, "download_model_with_progress",
+                        lambda name, device, **k: Parakeet() if name == "parakeet-v3" else name)
+    started = []
+    monkeypatch.setattr(parakeet_npu.ParakeetNpuModel, "move_to_npu",
+                        lambda self, on_ready, on_lost: started.append((self, on_ready)))
+
+    def load(model, device, files=True):
+        monkeypatch.setattr(npu_runtime, "is_installed", lambda: files)
+        return engine.build(config.Settings(model=model, device=device)), started
+    return load
+
+
+def test_parakeet_set_to_the_npu_starts_on_the_processor_and_moves(service_loads):
+    built, started = service_loads("parakeet-v3", "npu")
+    assert isinstance(built, parakeet_npu.ParakeetNpuModel) and started[0][0] is built
+    assert engine.running() == ("parakeet-v3", "cpu")
+    started[0][1]()                    # the NPU took over
+    assert engine.running() == ("parakeet-v3", "npu")
+
+
+def test_without_the_npus_files_parakeet_just_runs_on_the_processor(service_loads):
+    built, started = service_loads("parakeet-v3", "npu", files=False)
+    assert isinstance(built, Parakeet) and not started
+    assert engine.running() == ("parakeet-v3", "cpu")
+
+
+def test_a_whisper_model_with_the_npu_chosen_runs_on_the_processor(service_loads):
+    built, started = service_loads("small", "npu")
+    assert built == "small" and not started
+    assert engine.running() == ("small", "cpu")

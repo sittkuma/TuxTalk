@@ -20,10 +20,12 @@ model pickers, config validation and download dialogs all work unchanged.
 
 With the device set to "Vulkan (any GPU)", Parakeet runs on the graphics chip
 instead, through whisper.cpp (parakeet_gpu.py), and this processor version
-is its fallback when it is downloaded too.
+is its fallback when it is downloaded too. With the NPU as the device, its
+encoder moves there (parakeet_npu.py).
 """
 import os
 
+from . import npu_runtime
 from .logger import setup_logger
 from .processor_cores import physical_cores
 
@@ -92,14 +94,19 @@ def is_parakeet(model_name) -> bool:
 def effective_device(model_name, device) -> str:
     """The device a model really runs on, for the menus. Parakeet runs on the
     graphics chip only through Vulkan, and only once its files for that are
-    downloaded (parakeet_gpu.py); otherwise it's on the processor, so a
-    leftover "cuda" setting must not make the menus claim it's on the GPU."""
+    downloaded (parakeet_gpu.py), and on the NPU only once the NPU's files
+    are (parakeet_npu.py); otherwise it's on the processor, so a leftover
+    "cuda" setting must not make the menus claim it's on the GPU. Whisper
+    can't use the NPU."""
+    device = (device or "cpu").lower()
     if not is_parakeet(model_name):
-        return device or "cpu"
-    if (device or "").lower() == "vulkan":
+        return "cpu" if device == "npu" else device
+    if device == "vulkan":
         from . import whisper_vulkan
         if whisper_vulkan.is_installed(model_name):
             return "vulkan"
+    if device == "npu" and npu_runtime.is_installed():
+        return "npu"
     return "cpu"
 
 

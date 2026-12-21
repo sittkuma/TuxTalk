@@ -59,8 +59,9 @@ OLD_MODEL_NAMES = {"tiny.en": "tiny", "base.en": "base", "small.en": "small",
                    "medium.en": "medium", "large": "large-v3", "large-v1": "large-v3",
                    "large-v2": "large-v3"}
 
-# vulkan: any GPU through whisper.cpp (whisper_vulkan.py)
-VALID_DEVICES = {"cpu", "cuda", "vulkan"}
+# vulkan: any GPU through whisper.cpp (whisper_vulkan.py); npu: Intel's NPU,
+# for Parakeet only (parakeet_npu.py)
+VALID_DEVICES = {"cpu", "cuda", "vulkan", "npu"}
 VALID_MODES = {"hold", "toggle"}
 
 # "type_only" types like "type" and never falls back to the clipboard

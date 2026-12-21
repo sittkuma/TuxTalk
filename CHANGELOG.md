@@ -3,6 +3,14 @@
 All notable changes to TuxTalk are documented here. It was called TalkType
 before 0.15.0, so older entries use that name.
 
+## [Unreleased]
+
+- Parakeet on Intel's NPU: on a Core Ultra processor, choose NPU as the
+  Device in Preferences and Parakeet runs on the processor's own AI engine,
+  several times faster, with the processor left free. It's a one-time
+  124 MB download; the first start compiles Parakeet for the NPU while the
+  processor takes your dictations.
+
 ## [0.29.0] - 2026-12-16
 
 - TuxTalk's windows come in French, German and Spanish, following the
